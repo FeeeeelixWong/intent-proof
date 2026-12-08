@@ -3,7 +3,7 @@ import {
   type ReceiptChainIssue,
   type ReceiptLedgerBundle,
   type ReceiptValidator,
-} from './receipt-ledger'
+} from './receipt-ledger.ts'
 
 /** Retain this pair outside the bundle being checked, scoped to a single ledger. */
 export type LedgerCheckpoint = Readonly<{
