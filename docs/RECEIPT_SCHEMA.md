@@ -54,6 +54,38 @@ Callers may supply receipt validators such as `validateReceiptWithDefaultRegistr
 
 Changing a decision, reason, amount, address, evidence digest, transaction reference, or previous hash invalidates verification.
 
+### Following one ledger across exports
+
+An auditor receiving periodic exports can save a small checkpoint containing the verified receipt count and tip hash. Keep it independently, keyed by the ledger being followed. At first enrollment, establish the identity of the source through a trusted channel. The empty checkpoint accepts any internally valid first history.
+
+```ts
+import { validateReceiptWithDefaultRegistry, verifyLedgerContinuation } from './domain'
+
+// previous is the checkpoint from this auditor's store for this ledger.
+// Pass { receiptCount: 0, tipHash: null } only for initial enrollment.
+const result = await verifyLedgerContinuation(bundle, previous, [validateReceiptWithDefaultRegistry])
+if (result.valid) {
+  console.log(result.appended)
+  // Save result.checkpoint for this ledger. A replay appends zero receipts.
+} else {
+  console.error(result.reason)
+  // Keep the previous checkpoint for the next delivery.
+}
+```
+
+Each call verifies the whole bundle, including adapter checks, then matches the receipt at the saved position. A shorter valid history returns `shorter_than_checkpoint`. A valid history with a different receipt at that position returns `different_history`. For concurrent consumers, replace the saved checkpoint only if it still equals the one used in this check. This evidence establishes continuity with the saved prefix. Source authentication and independent confirmation of payments belong to the caller.
+
+### Verify exported files locally
+
+On Node.js 22.18+ or 24+, install the project's dependencies and run the checker offline. Choose a first export whose source you already trust. Keep one checkpoint per ledger in a location controlled by the reviewer.
+
+```sh
+node scripts/check-ledger.mjs --enroll first-export.json > checkpoint-1.json
+node scripts/check-ledger.mjs --after checkpoint-1.json next-export.json > checkpoint-2.json
+```
+
+Each successful command writes the next checkpoint to stdout and exits with status 0. Use a fresh output path every time. Keep the previous checkpoint until you have checked the exit status, since the shell creates the output file even if verification fails. The verifier reads local files, applies the default chain registry, and sends diagnostics to stderr. Run `node --test scripts/check-ledger.integration.mjs` to exercise the same commands against generated receipts.
+
 ## Integration flow
 
 ```text
