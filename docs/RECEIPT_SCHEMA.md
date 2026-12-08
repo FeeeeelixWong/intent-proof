@@ -54,6 +54,27 @@ Callers may supply receipt validators such as `validateReceiptWithDefaultRegistr
 
 Changing a decision, reason, amount, address, evidence digest, transaction reference, or previous hash invalidates verification.
 
+### Following one ledger across exports
+
+An auditor receiving periodic exports can save a small checkpoint containing the verified receipt count and tip hash. Keep it independently, keyed by the ledger being followed. At first enrollment, establish the identity of the source through a trusted channel. The empty checkpoint accepts any internally valid first history.
+
+```ts
+import { validateReceiptWithDefaultRegistry, verifyLedgerContinuation } from './domain'
+
+// previous is the checkpoint from this auditor's store for this ledger.
+// Pass { receiptCount: 0, tipHash: null } only for initial enrollment.
+const result = await verifyLedgerContinuation(bundle, previous, [validateReceiptWithDefaultRegistry])
+if (result.valid) {
+  console.log(result.appended)
+  // Save result.checkpoint for this ledger. A replay appends zero receipts.
+} else {
+  console.error(result.reason)
+  // Keep the previous checkpoint for the next delivery.
+}
+```
+
+Each call verifies the whole bundle, including adapter checks, then matches the receipt at the saved position. A shorter valid history returns `shorter_than_checkpoint`. A valid history with a different receipt at that position returns `different_history`. For concurrent consumers, replace the saved checkpoint only if it still equals the one used in this check. This evidence establishes continuity with the saved prefix. Source authentication and independent confirmation of payments belong to the caller.
+
 ## Integration flow
 
 ```text

@@ -34,6 +34,11 @@ export {
 } from './receipt'
 export { createReceiptAppender } from './receipt-chain'
 export {
+  verifyLedgerContinuation,
+  type LedgerCheckpoint,
+  type LedgerContinuation,
+} from './ledger-continuity'
+export {
   RECEIPT_LEDGER_SCHEMA,
   createReceiptLedgerBundle,
   verifyReceiptChain,
