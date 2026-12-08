@@ -45,6 +45,18 @@ receipt chain.
   funded Devnet Phantom wallet. This is intentionally a user-controlled step,
   not an automated substitute.
 
+## Check a submitted receipt against Solana Devnet
+
+With Node 22.18 or later and the project dependencies installed, export the ledger from the app. Copy the `id` of a submitted Devnet receipt and run:
+
+```sh
+npm run receipt:devnet -- ./intent-proof-ledger.json RECEIPT_ID
+```
+
+The command verifies the exported chain locally, then sends only the transaction signature to the public Devnet RPC. It checks the cluster genesis and asks for the finalized transaction. A match requires successful execution and the app's transfer and memo instructions, including the signing fee payer, recipient, amount in lamports and trimmed intent note. Wallet-added compute-budget instructions may precede them.
+
+The JSON result is `matched` (exit 0), `invalid` or `mismatch` (exit 1), or `unavailable` (exit 2). An RPC can lack older transaction history or a transaction may still be confirming. A match corroborates the selected transfer against the trusted RPC. It does not authenticate the creator of the local ledger or establish who controlled the signing account. The receipt schema does not record an expected payer address.
+
 ## Delivery video narration
 
 > IntentProof lets an agent prepare a Solana transfer without bypassing the
