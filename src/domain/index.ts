@@ -33,6 +33,7 @@ export {
   type X402PaymentEvidence,
 } from './receipt'
 export { createReceiptAppender } from './receipt-chain'
+export { verifyReceiptChain as verifyReceiptChainStrict } from './receipt'
 export {
   RECEIPT_LEDGER_SCHEMA,
   createReceiptLedgerBundle,
