@@ -20,6 +20,7 @@ The hosted product is a working Solana Devnet demonstration. The domain layer al
 
 - Evaluates an agent's proposed SOL transfer against a local recipient allowlist, per-action budget, daily budget, and required intent note.
 - Binds each approval to the exact recipient, amount, and intent note that was assessed; editing any of them requires another policy decision.
+- Tracks the connected Phantom account during review. Switching accounts or disconnecting retires the approval, and the app checks the payer again when handing the transaction to the wallet.
 - Builds and signs a real **Solana Devnet** transfer only after the local policy allows it and the operator confirms it in Phantom.
 - Adds the declared intent as an on-chain Memo instruction.
 - Serializes concurrent receipt creation so every event links to one committed predecessor.

@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Buffer } from 'buffer'
+import { createWalletSession } from './domain/wallet-session'
 import {
   actionFingerprint,
   evaluateAction,
@@ -115,6 +116,18 @@ function App() {
   const [isSending, setIsSending] = useState(false)
   const [ledgerIntegrity, setLedgerIntegrity] = useState<'empty' | 'checking' | 'invalid' | 'verified'>('empty')
   const [notice, setNotice] = useState('Ready to assess an agent action.')
+  const [walletSession] = useState(() => createWalletSession((address, invalidate) => {
+    setWalletAddress(address)
+    if (invalidate) {
+      approvedActionFingerprintRef.current = null
+      setAssessedActionFingerprint(null)
+      setDecision(current => current?.decision === 'ALLOW' ? null : current)
+    }
+    setNotice(address
+      ? (invalidate ? 'Wallet account changed. Assess the action again.' : 'Devnet wallet connected.')
+      : 'Wallet disconnected. Reconnect and assess the action again.')
+  }))
+  useEffect(() => () => walletSession.dispose(), [walletSession])
 
   const actionDraft = useMemo<ActionDraft>(
     () => ({
@@ -238,7 +251,13 @@ function App() {
       setAssessedActionFingerprint(fingerprint)
       approvedActionFingerprintRef.current = nextDecision.decision === 'ALLOW' ? fingerprint : null
       await recordDecision(nextDecision, nextDecision.decision === 'ALLOW' ? 'approved' : 'blocked', assessedAction)
-      setNotice(nextDecision.decision === 'ALLOW' ? 'Agent action is approved locally. Connect a Devnet wallet to submit.' : `Action blocked: ${nextDecision.reason}.`)
+      if (nextDecision.decision !== 'ALLOW') {
+        setNotice(`Action blocked: ${nextDecision.reason}.`)
+      } else if (approvedActionFingerprintRef.current === fingerprint) {
+        setNotice(walletSession.current()
+          ? 'Agent action is approved locally and ready for wallet review.'
+          : 'Agent action is approved locally. Connect a Devnet wallet to submit.')
+      }
     } finally {
       isAssessingRef.current = false
       setIsAssessing(false)
@@ -253,9 +272,7 @@ function App() {
     }
 
     try {
-      const response = await provider.connect()
-      setWalletAddress(response.publicKey.toBase58())
-      setNotice('Devnet wallet connected. No transaction has been requested.')
+      await walletSession.connect(provider)
     } catch {
       setNotice('Wallet connection was cancelled.')
     }
@@ -277,8 +294,8 @@ function App() {
       return
     }
 
-    const provider = getPhantomProvider(window)
-    if (!walletAddress || !provider) {
+    const session = walletSession.current()
+    if (!session || session.address !== walletAddress) {
       setNotice('Connect a Phantom wallet on Devnet before submitting.')
       return
     }
@@ -287,7 +304,7 @@ function App() {
     try {
       const solana = await import('@solana/web3.js')
       const connection = new solana.Connection(DEVNET_RPC, 'confirmed')
-      const payer = new solana.PublicKey(walletAddress)
+      const payer = new solana.PublicKey(session.address)
       const recipientKey = new solana.PublicKey(actionDraft.recipient.trim())
       const transaction = new solana.Transaction().add(
         solana.SystemProgram.transfer({
@@ -305,7 +322,12 @@ function App() {
       transaction.feePayer = payer
       transaction.recentBlockhash = latest.blockhash
 
-      const { signature } = await signAndSendWithPhantom(provider, transaction)
+      const { signature } = await signAndSendWithPhantom(session.provider, transaction, () => {
+        walletSession.requireCurrent(session, getPhantomProvider(window))
+        if (approvedActionFingerprintRef.current !== currentActionFingerprint) {
+          throw new Error('The draft changed. Assess the action again before signing.')
+        }
+      })
       await connection.confirmTransaction({ ...latest, signature }, 'confirmed')
       await appendReceipt({
         action: actionDraft,
