@@ -65,12 +65,17 @@ describe('local x402 document disclosures', () => {
       writeFileSync(ledger, JSON.stringify(bundle))
       writeFileSync(file, JSON.stringify(required, null, 2))
       expect(run('paymentRequired', 'json')).toMatchObject({ status: 0, stdout: 'matched\n' })
+      writeFileSync(file, '\uFEFF' + JSON.stringify(required))
+      expect(run('paymentRequired', 'json')).toMatchObject({ status: 0, stdout: 'matched\n' })
+      writeFileSync(ledger, '\uFEFF' + JSON.stringify(bundle))
       writeFileSync(file, payload)
       expect(run('paymentPayload', 'text')).toMatchObject({ status: 0, stdout: 'matched\n' })
       expect(run('paymentRequired', 'text')).toMatchObject({ status: 1, stdout: 'digest_mismatch\n' })
       const bad = run('paymentPayload', 'json')
       expect(bad.status).toBe(2)
       expect(bad.stdout + bad.stderr).not.toContain(payload.trim())
+      writeFileSync(file, '\uFEFF' + payload)
+      expect(run('paymentPayload', 'text')).toMatchObject({ status: 1, stdout: 'digest_mismatch\n' })
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
