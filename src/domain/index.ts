@@ -47,3 +47,4 @@ export {
   createX402PaymentEvidence,
   type X402EvidenceInput,
 } from './x402-evidence'
+export { verifyX402Disclosure, type DisclosureResult, type DisclosureRole } from './x402-disclosure'

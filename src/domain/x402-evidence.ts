@@ -2,9 +2,9 @@ import {
   canonicalJson,
   sha256,
   type X402PaymentEvidence,
-} from './receipt'
+} from './receipt.ts'
 
-type EvidenceDocument = string | Record<string, unknown>
+export type EvidenceDocument = string | Record<string, unknown>
 
 export type X402EvidenceInput = {
   amount: string
@@ -32,7 +32,7 @@ function evidenceSource(document: EvidenceDocument): string {
   return typeof document === 'string' ? document : canonicalJson(document)
 }
 
-async function digestDocument(document: EvidenceDocument): Promise<string> {
+export async function digestDocument(document: EvidenceDocument): Promise<string> {
   return sha256(evidenceSource(document))
 }
 
