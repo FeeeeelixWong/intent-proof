@@ -2,7 +2,7 @@ import bs58 from 'bs58'
 import {
   isX402PaymentAction,
   type AuditReceipt,
-} from './receipt'
+} from './receipt.ts'
 
 export const NETWORK_IDS = {
   baseMainnet: 'eip155:8453',

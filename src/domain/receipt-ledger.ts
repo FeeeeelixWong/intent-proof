@@ -3,7 +3,7 @@ import {
   calculateReceiptHash,
   receiptBindingIssues,
   type AuditReceipt,
-} from './receipt'
+} from './receipt.ts'
 
 export const RECEIPT_LEDGER_SCHEMA = 'intentproof.receipt-ledger.v1' as const
 

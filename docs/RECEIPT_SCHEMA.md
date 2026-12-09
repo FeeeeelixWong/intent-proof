@@ -54,6 +54,20 @@ Callers may supply receipt validators such as `validateReceiptWithDefaultRegistr
 
 Changing a decision, reason, amount, address, evidence digest, transaction reference, or previous hash invalidates verification.
 
+## Check a disclosed x402 document
+
+An auditor who has an exported ledger and one original payment document can check the recorded digest locally. From the checkout with dependencies installed and Node 22.13 or later, run:
+
+```sh
+npm run --silent verify:x402 -- ledger.json RECEIPT_ID paymentRequired json original.json
+```
+
+Use the receipt's `id` and the document's role: `paymentRequired`, `paymentPayload`, or `settlementResponse`. Select `json` for a document originally supplied to the writer as an object. Object key order and formatting may change. Select `text` for a document originally supplied as a string, including serialized JSON passed as a string. Text comparison preserves whitespace, line endings, and any leading byte order mark. Files use UTF-8.
+
+The command checks ledger metadata, receipt hashes and links, and registered chain rules before comparing the selected digest. It prints a status and exits with 0 for `matched`, 1 for a failed verification (including a missing receipt or digest), and 2 for invalid usage or unreadable input. The original document stays on the local machine. TypeScript consumers can call `verifyX402Disclosure(bundle, receiptId, role, document)` from the public domain module.
+
+A match establishes consistency with the supplied ledger. An independent trust anchor is needed to establish its origin. Settlement and signer identity require separate evidence.
+
 ## Integration flow
 
 ```text
