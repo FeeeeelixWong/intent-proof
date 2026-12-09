@@ -189,3 +189,76 @@ export function shortHash(hash: string | null | undefined): string {
   if (!hash) return 'Genesis'
   return `${hash.slice(0, 8)}...${hash.slice(-6)}`
 }
+
+/**
+ * Why a chain failed. `index` is the first receipt that did not verify, so a
+ * caller can point at the record instead of rescanning the list.
+ */
+export type ReceiptChainVerificationResult =
+  | { invalidIndex: number; reason: string; valid: false }
+  | { valid: true }
+
+/**
+ * Deterministically verify an exported receipt chain.
+ *
+ * Recomputes every hash from the same fields `createReceipt` hashes, so editing
+ * an action, decision, timestamp, status or signature is detected even when the
+ * `previousHash` links still look right. An empty chain is valid: there is
+ * nothing that could have been altered.
+ *
+ * Ordinary invalid input never throws; it comes back as `{ valid: false }`.
+ */
+export async function verifyReceiptChain(
+  receipts: readonly AuditReceipt[],
+): Promise<ReceiptChainVerificationResult> {
+  if (receipts.length === 0) {
+    return { valid: true }
+  }
+
+  const seenHashes = new Set<string>()
+  const seenIds = new Set<string>()
+
+  for (const [index, receipt] of receipts.entries()) {
+    const expectedPreviousHash = index === 0 ? null : receipts[index - 1].hash
+    if (receipt.previousHash !== expectedPreviousHash) {
+      return {
+        invalidIndex: index,
+        reason: index === 0
+          ? 'The first receipt must have a null previousHash.'
+          : `Receipt ${index} does not link to the immediately preceding receipt.`,
+        valid: false,
+      }
+    }
+
+    if (receipt.schema !== AUDIT_RECEIPT_SCHEMA) {
+      return { invalidIndex: index, reason: `Receipt ${index} uses an unsupported schema.`, valid: false }
+    }
+
+    const bindingIssues = receiptBindingIssues(receipt)
+    if (bindingIssues.length > 0) {
+      return { invalidIndex: index, reason: bindingIssues.join(' '), valid: false }
+    }
+
+    if (seenIds.has(receipt.id)) {
+      return { invalidIndex: index, reason: `Receipt ${index} reuses an earlier receipt id.`, valid: false }
+    }
+    seenIds.add(receipt.id)
+
+    if (seenHashes.has(receipt.hash)) {
+      return { invalidIndex: index, reason: `Receipt ${index} reuses an earlier receipt hash.`, valid: false }
+    }
+    seenHashes.add(receipt.hash)
+
+    const { hash: claimedHash, ...hashableReceipt } = receipt
+    const calculatedHash = await calculateReceiptHash(hashableReceipt)
+    if (claimedHash !== calculatedHash) {
+      return {
+        invalidIndex: index,
+        reason: `Receipt ${index} content does not match its claimed hash.`,
+        valid: false,
+      }
+    }
+  }
+
+  return { valid: true }
+}
