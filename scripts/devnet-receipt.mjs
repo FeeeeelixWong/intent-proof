@@ -1,4 +1,5 @@
 import { verifyReceiptLedgerBundle } from '../src/domain/receipt-ledger.ts'
+import { solanaTransferMemo } from '../src/domain/receipt.ts'
 import { NETWORK_IDS, solanaChainAdapter, validateReceiptWithDefaultRegistry } from '../src/domain/chain-registry.ts'
 
 const devnetGenesis = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
@@ -68,6 +69,6 @@ export async function reconcileDevnetReceipt(bundle, receiptId, rpc) {
   if (transfer.destination !== action.recipient.trim() || transfer.lamports !== lamports) {
     return mismatch('Transfer recipient or lamport amount differs.')
   }
-  if (ops[1].parsed !== 'IntentProof:' + action.intentNote.trim()) return mismatch('Intent memo differs.')
+  if (ops[1].parsed !== solanaTransferMemo(action.intentNote)) return mismatch('Intent memo differs.')
   return { status: 'matched', slot: result.slot, signature, lamports }
 }

@@ -2,6 +2,9 @@ import { execFile } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { promisify } from 'node:util'
+import { createReceipt, solanaTransferMemo } from '../src/domain/receipt.ts'
+import { createReceiptLedgerBundle } from '../src/domain/receipt-ledger.ts'
+import { NETWORK_IDS } from '../src/domain/chain-registry.ts'
 import {
   Keypair,
   LAMPORTS_PER_SOL,
@@ -46,17 +49,26 @@ async function waitForConfirmation(signature) {
 }
 
 async function main() {
+  if (await rpc('getGenesisHash', []) !== 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG') {
+    throw new Error('Expected a Solana Devnet RPC endpoint.')
+  }
+  const action = {
+    amountSol: 0.001, network: NETWORK_IDS.solanaDevnet,
+    recipient: recipient.toBase58(), intentNote: 'automated Devnet transfer verification',
+  }
+  const transferLamports = Math.round(action.amountSol * LAMPORTS_PER_SOL)
+  const memo = solanaTransferMemo(action.intentNote)
   const airdropSignature = await rpc('requestAirdrop', [payer.publicKey.toBase58(), 0.02 * LAMPORTS_PER_SOL])
   await waitForConfirmation(airdropSignature)
 
   const transaction = new Transaction().add(
     SystemProgram.transfer({
       fromPubkey: payer.publicKey,
-      lamports: 0.001 * LAMPORTS_PER_SOL,
+      lamports: transferLamports,
       toPubkey: recipient,
     }),
     new TransactionInstruction({
-      data: Buffer.from('IntentProof: automated Devnet transfer verification'),
+      data: Buffer.from(memo),
       keys: [],
       programId: memoProgram,
     }),
@@ -71,20 +83,30 @@ async function main() {
     preflightCommitment: 'confirmed',
   }])
   await waitForConfirmation(signature)
+  const receipt = await createReceipt({
+    action, agentId: 'intentproof.devnet-verifier', decision: 'ALLOW', status: 'submitted',
+    previousHash: null, reason: 'Automated Devnet fixture with two ephemeral accounts.',
+    transactionSignature: signature,
+    evidence: { kind: 'solana-transfer', network: action.network, transactionSignature: signature },
+  })
+  const ledgerPath = proofPath + '.ledger.json'
   const proof = {
     airdropSignature,
     commitment: 'confirmed',
     explorerUrl: `https://explorer.solana.com/tx/${signature}?cluster=devnet`,
-    memo: 'IntentProof: automated Devnet transfer verification',
+    memo,
+    ledgerPath,
+    receiptId: receipt.id,
     payer: payer.publicKey.toBase58(),
     recipient: recipient.toBase58(),
     rpcUrl,
     signature,
-    transferLamports: 0.001 * LAMPORTS_PER_SOL,
+    transferLamports,
     verifiedAt: new Date().toISOString(),
   }
 
   await mkdir(dirname(proofPath), { recursive: true })
+  await writeFile(ledgerPath, JSON.stringify(createReceiptLedgerBundle([receipt]), null, 2) + '\n')
   await writeFile(proofPath, `${JSON.stringify(proof, null, 2)}\n`)
   console.log(JSON.stringify(proof, null, 2))
 }

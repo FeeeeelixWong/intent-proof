@@ -57,6 +57,8 @@ The command verifies the exported chain locally, then sends only the transaction
 
 The JSON result is `matched` (exit 0), `invalid` or `mismatch` (exit 1), or `unavailable` (exit 2). An RPC can lack older transaction history or a transaction may still be confirming. A match corroborates the selected transfer against the trusted RPC. It does not authenticate the creator of the local ledger or establish who controlled the signing account. The receipt schema does not record an expected payer address.
 
+For a Devnet fixture, run `node scripts/verify-devnet-transfer.mjs` with a Devnet RPC that supports `requestAirdrop`. The script checks the cluster, requests test SOL for an ephemeral signer, and writes its proof and a companion ledger. Once the signature is finalized, pass the printed `ledgerPath` and `receiptId` to `npm run receipt:devnet --`. The public Devnet RPC can disable airdrops. The offline integration test exercises the same generator and reconciliation path with a local RPC fixture.
+
 ## Delivery video narration
 
 > IntentProof lets an agent prepare a Solana transfer without bypassing the
