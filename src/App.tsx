@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import type { Buffer } from 'buffer'
+import type { Connection } from '@solana/web3.js'
 import {
   actionFingerprint,
   evaluateAction,
@@ -44,6 +45,12 @@ import {
   verifyReceiptChain,
   verifyReceiptLedgerBundle,
 } from './domain/receipt-ledger'
+import {
+  createSubmissionController,
+  initialSubmissionState,
+  isSubmissionBlocking,
+  type SubmissionState,
+} from './domain/submission'
 import './App.css'
 
 declare global {
@@ -92,6 +99,18 @@ function receiptTransactionUrl(receipt: AuditReceipt): string | null {
     : null
 }
 
+function submissionMessage(state: SubmissionState): string {
+  if (state.status === 'sending') return 'Preparing the approved transfer for wallet review.'
+  if (state.status === 'no_signature') return 'No signature returned. Check Phantom before assessing a new send; a wallet error does not prove nothing was broadcast.'
+  if (state.status === 'unconfirmed') return 'Confirmation pending. Keep this tab open and check this transaction before sending another.'
+  if (state.status === 'recording') return state.outcome === 'confirmed'
+    ? 'Transfer confirmed. Its receipt still needs to be recorded before another send.'
+    : 'Transfer failed on Devnet. Its receipt still needs to be recorded before another send.'
+  if (state.status === 'confirmed') return 'Devnet transfer confirmed and recorded in the local evidence chain.'
+  if (state.status === 'failed') return 'Devnet reported an execution failure. A failed receipt was recorded; assess again before another send.'
+  return 'Ready to assess an agent action.'
+}
+
 function App() {
   const [policy, setPolicy] = useState(defaultPolicy)
   const [recipient, setRecipient] = useState('')
@@ -103,16 +122,38 @@ function App() {
   const [assessedActionFingerprint, setAssessedActionFingerprint] = useState<string | null>(null)
   const approvedActionFingerprintRef = useRef<string | null>(null)
   const [receipts, setReceipts] = useState<AuditReceipt[]>([])
+  const committedReceiptsRef = useRef<AuditReceipt[]>([])
   const receiptAppenderRef = useRef<ReturnType<typeof createReceiptAppender> | null>(null)
   if (!receiptAppenderRef.current) {
     receiptAppenderRef.current = createReceiptAppender((receipt) => {
-      setReceipts((current) => [...current, receipt])
+      // Policy reads must see the commit even before React renders the new ledger.
+      const committed = [...committedReceiptsRef.current, receipt]
+      setReceipts(committed)
+      committedReceiptsRef.current = committed
     })
   }
   const appendReceipt = receiptAppenderRef.current
   const isAssessingRef = useRef(false)
   const [isAssessing, setIsAssessing] = useState(false)
-  const [isSending, setIsSending] = useState(false)
+  const [submission, setSubmission] = useState(initialSubmissionState)
+  const submissionControllerRef = useRef<ReturnType<typeof createSubmissionController> | null>(null)
+  if (!submissionControllerRef.current) {
+    submissionControllerRef.current = createSubmissionController({
+      appendReceipt,
+      onChange: setSubmission,
+      retireApproval: () => {
+        approvedActionFingerprintRef.current = null
+        setAssessedActionFingerprint(null)
+        setDecision(null)
+      },
+    })
+  }
+  const submissionController = submissionControllerRef.current
+  const submissionBlocked = isSubmissionBlocking(submission)
+  const isSending = submission.status === 'sending'
+  const broadcastUrl = submission.broadcast && submission.snapshot
+    ? defaultChainRegistry.transactionUrl(submission.snapshot.action.network, submission.broadcast.signature)
+    : null
   const [ledgerIntegrity, setLedgerIntegrity] = useState<'empty' | 'checking' | 'invalid' | 'verified'>('empty')
   const [notice, setNotice] = useState('Ready to assess an agent action.')
 
@@ -135,6 +176,12 @@ function App() {
       .reduce((sum, receipt) => sum + (isSolanaAction(receipt.action) ? receipt.action.amountSol : 0), 0),
     [receipts],
   )
+
+  function committedSpend() {
+    return committedReceiptsRef.current
+      .filter((receipt) => receipt.status === 'submitted' && isSolanaAction(receipt.action))
+      .reduce((sum, receipt) => sum + (isSolanaAction(receipt.action) ? receipt.action.amountSol : 0), 0)
+  }
   useEffect(() => {
     let mounted = true
 
@@ -227,12 +274,12 @@ function App() {
   }
 
   async function assessAction() {
-    if (isAssessingRef.current) return
+    if (isAssessingRef.current || submissionController.isBlocked()) return
     isAssessingRef.current = true
     setIsAssessing(true)
     try {
       const assessedAction = { ...actionDraft }
-      const nextDecision = evaluateAction(assessedAction, policy, spentTodaySol)
+      const nextDecision = evaluateAction(assessedAction, policy, committedSpend())
       const fingerprint = actionFingerprint(assessedAction)
       setDecision(nextDecision)
       setAssessedActionFingerprint(fingerprint)
@@ -262,12 +309,16 @@ function App() {
   }
 
   async function sendApprovedAction() {
+    if (isAssessingRef.current || submissionController.isBlocked()) {
+      setNotice('Finish the current assessment or resolve the current transfer before sending.')
+      return
+    }
     if (!isAssessmentCurrent || approvedActionFingerprintRef.current !== currentActionFingerprint) {
       setNotice('Assess this exact draft and resolve any blocked safeguards before submitting.')
       return
     }
 
-    const finalDecision = evaluateAction(actionDraft, policy, spentTodaySol)
+    const finalDecision = evaluateAction(actionDraft, policy, committedSpend())
     if (finalDecision.decision !== 'ALLOW') {
       setDecision(finalDecision)
       setAssessedActionFingerprint(null)
@@ -283,53 +334,48 @@ function App() {
       return
     }
 
-    setIsSending(true)
+    setNotice('Preparing the approved Devnet transfer for wallet review.')
+    let connection: Connection
     try {
-      const solana = await import('@solana/web3.js')
-      const connection = new solana.Connection(DEVNET_RPC, 'confirmed')
-      const payer = new solana.PublicKey(walletAddress)
-      const recipientKey = new solana.PublicKey(actionDraft.recipient.trim())
-      const transaction = new solana.Transaction().add(
-        solana.SystemProgram.transfer({
-          fromPubkey: payer,
-          lamports: Math.round(actionDraft.amountSol * solana.LAMPORTS_PER_SOL),
-          toPubkey: recipientKey,
-        }),
-        new solana.TransactionInstruction({
-          data: new TextEncoder().encode(`IntentProof:${actionDraft.intentNote.trim()}`) as unknown as Buffer,
-          keys: [],
-          programId: new solana.PublicKey(MEMO_PROGRAM_ADDRESS),
-        }),
-      )
-      const latest = await connection.getLatestBlockhash('confirmed')
-      transaction.feePayer = payer
-      transaction.recentBlockhash = latest.blockhash
-
-      const { signature } = await signAndSendWithPhantom(provider, transaction)
-      await connection.confirmTransaction({ ...latest, signature }, 'confirmed')
-      await appendReceipt({
-        action: actionDraft,
-        agentId,
-        decision: 'ALLOW',
-        evidence: {
-          kind: 'solana-transfer',
-          network: NETWORK_IDS.solanaDevnet,
-          transactionSignature: signature,
+      await submissionController.submit({ action: actionDraft, agentId, payer: walletAddress }, {
+        broadcast: async (snapshot) => {
+          const solana = await import('@solana/web3.js')
+          connection = new solana.Connection(DEVNET_RPC, 'confirmed')
+          const payer = new solana.PublicKey(snapshot.payer)
+          const recipientKey = new solana.PublicKey(snapshot.action.recipient.trim())
+          const transaction = new solana.Transaction().add(
+            solana.SystemProgram.transfer({
+              fromPubkey: payer,
+              lamports: Math.round(snapshot.action.amountSol * solana.LAMPORTS_PER_SOL),
+              toPubkey: recipientKey,
+            }),
+            new solana.TransactionInstruction({
+              data: new TextEncoder().encode(`IntentProof:${snapshot.action.intentNote.trim()}`) as unknown as Buffer,
+              keys: [],
+              programId: new solana.PublicKey(MEMO_PROGRAM_ADDRESS),
+            }),
+          )
+          const latest = await connection.getLatestBlockhash('confirmed')
+          transaction.feePayer = payer
+          transaction.recentBlockhash = latest.blockhash
+          const { signature } = await signAndSendWithPhantom(provider, transaction)
+          return { ...latest, signature }
         },
-        reason: 'Submitted after local policy approval.',
-        status: 'submitted',
-        transactionSignature: signature,
+        confirm: async (known) => (await connection.confirmTransaction(known, 'confirmed')).value,
+        readStatus: async (known) => {
+          const result = (await connection.getSignatureStatuses([known.signature], { searchTransactionHistory: true })).value[0]
+          return result ? { confirmationStatus: result.confirmationStatus ?? null, err: result.err } : null
+        },
       })
-      setDecision(null)
-      setAssessedActionFingerprint(null)
-      approvedActionFingerprintRef.current = null
-      setNotice('Devnet transfer confirmed and appended to the local evidence chain.')
+      setNotice(submissionMessage(submissionController.getState()))
     } catch (error) {
-      const message = describeProviderError(error)
-      setNotice(`No receipt was marked submitted: ${message}`)
-    } finally {
-      setIsSending(false)
+      setNotice(describeProviderError(error))
     }
+  }
+
+  async function recheckSubmission() {
+    await submissionController.recheck()
+    setNotice(submissionMessage(submissionController.getState()))
   }
 
   async function copyLatestReceipt() {
@@ -436,7 +482,7 @@ function App() {
 
             <div className="surface-footer">
               <div className="notice"><TerminalSquare size={16} />{notice}</div>
-              <button className="button primary" type="button" disabled={isAssessing} onClick={() => void assessAction()}>
+              <button className="button primary" type="button" disabled={isAssessing || submissionBlocked} onClick={() => void assessAction()}>
                 {isAssessing ? <LoaderCircle className="spin" size={17} /> : <ShieldCheck size={17} />}
                 {isAssessing ? 'Assessing...' : 'Assess action'}
               </button>
@@ -462,16 +508,36 @@ function App() {
                 ))}
               </div>
             ) : (
-              <div className="empty-state"><ClipboardCheck size={22} /><p>Run the local policy engine to see each decision check.</p></div>
+              <div className="empty-state"><ClipboardCheck size={22} /><p>{submissionBlocked ? 'Resolve the current transfer before assessing another action.' : 'Run the local policy engine to see each decision check.'}</p></div>
             )}
 
             <div className="surface-footer">
               <span className="policy-summary">Per action <strong>{policy.maxAmountSol.toFixed(3)} SOL</strong> · Daily <strong>{policy.dailyLimitSol.toFixed(3)} SOL</strong></span>
-              <button className="button primary" type="button" disabled={!isAssessmentCurrent || isSending} onClick={() => void sendApprovedAction()}>
+              <button className="button primary" type="button" disabled={!isAssessmentCurrent || isAssessing || submissionBlocked} onClick={() => void sendApprovedAction()}>
                 {isSending ? <LoaderCircle className="spin" size={17} /> : <Send size={17} />}
                 {isSending ? 'Submitting...' : 'Approve & send on Devnet'}
               </button>
             </div>
+            {submission.snapshot && (
+              <section className="submission-status" aria-label="Transfer status">
+                <h3>Transfer status</h3>
+                <p role="status">{submissionMessage(submission)}</p>
+                <p>{submission.snapshot.action.amountSol} SOL to <code>{submission.snapshot.action.recipient}</code></p>
+                <p>From <code>{submission.snapshot.payer}</code></p>
+                {submission.broadcast && <p>Signature <code>{submission.broadcast.signature}</code></p>}
+                {broadcastUrl && <a href={broadcastUrl} target="_blank" rel="noreferrer">View this transaction on Solana Explorer <ArrowUpRight size={13} /></a>}
+                {submission.error && <p className="submission-error">{submission.error}</p>}
+                {(submission.status === 'unconfirmed' || submission.status === 'recording') && (
+                  <>
+                    <button className="button secondary" type="button" disabled={submission.busy} onClick={() => void recheckSubmission()}>
+                      {submission.busy && <LoaderCircle className="spin" size={16} />}
+                      {submission.status === 'recording' ? 'Retry receipt recording' : 'Check transaction status'}
+                    </button>
+                    <small>Checking the existing transaction never requests a new signature. Reloading clears this session, including this transfer status.</small>
+                  </>
+                )}
+              </section>
+            )}
           </section>
         </section>
 
