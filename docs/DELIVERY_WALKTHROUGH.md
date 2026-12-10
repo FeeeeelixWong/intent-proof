@@ -32,6 +32,43 @@ receipt chain.
    stored with the submitted receipt and linked to Solana Explorer.
 7. Use **Export all receipt JSON** to retain the local audit evidence.
 
+## Recover a known Devnet submission
+
+After Phantom returns a signature, the transfer panel retains the original
+recipient, amount, intent, payer and signature even if confirmation fails. The
+associated approval has been retired. Assessment and new sends remain blocked
+while the outcome or its receipt is unresolved; editing the form or reconnecting
+a wallet does not replace this attempt.
+
+- Choose **Check transaction status** to read the same signature with transaction
+  history enabled. Only an explicit `confirmed` or `finalized` status can settle
+  the attempt. Null/missing status, `processed` (including an execution error at
+  that commitment), and RPC errors keep it pending. Passing the saved block
+  height is not treated as proof that it was never included.
+- Confirmed success records one submitted receipt using the original snapshot.
+  Confirmed execution failure records a failed receipt instead. Repeated or
+  concurrent checks do not append another receipt for this attempt.
+- If the chain outcome is known but the receipt could not be appended, the panel
+  retains both and offers **Retry receipt recording**. That action only retries
+  the local append, with no wallet call or RPC query. New sends stay blocked
+  until the receipt commits. Policy checks then read committed receipts directly,
+  including before React has rendered the updated budget.
+- **No signature returned** means only that the app did not receive one. Inspect
+  Phantom before starting a newly assessed send. Provider fallback is unchanged.
+
+Keep the tab open until resolved. Recovery and the receipt ledger are local
+session memory, with no reload, cross-tab or durable recovery. The implementation
+assumes the current receipt sink rejects before committing and resolves after a
+single commit. A future sink that commits and then rejects needs its own
+idempotency contract; this feature does not provide that storage protocol or
+guarantee exactly-once chain execution.
+
+Offline tests exercise the actual submission controller, serialized receipt
+appender, and App handlers with controlled React updates and synthetic wallet/RPC
+responses. They cover status classification, duplicate callbacks, receipt retry,
+snapshot binding and the budget handoff before a render. They do not exercise a
+real Phantom extension or send a Devnet transaction.
+
 ## Verification status
 
 - The hosted UI, Devnet blockhash health check, blocked decision, allowed

@@ -22,6 +22,7 @@ The hosted product is a working Solana Devnet demonstration. The domain layer al
 - Binds each approval to the exact recipient, amount, and intent note that was assessed; editing any of them requires another policy decision.
 - Builds and signs a real **Solana Devnet** transfer only after the local policy allows it and the operator confirms it in Phantom.
 - Adds the declared intent as an on-chain Memo instruction.
+- Keeps a known Devnet signature and its original action/payer snapshot when confirmation is unavailable. Further sends pause while a read-only status check recovers the outcome and records its receipt.
 - Serializes concurrent receipt creation so every event links to one committed predecessor.
 - Produces versioned, canonical SHA-256 receipts for allowed, blocked, submitted, failed, or settled events.
 - Verifies every receipt hash and link before exporting a portable `intentproof.receipt-ledger.v1` bundle.
@@ -29,6 +30,19 @@ The hosted product is a working Solana Devnet demonstration. The domain layer al
 - Resolves network validation and explorer links through pluggable namespace adapters instead of hard-coded chain branches.
 
 IntentProof never receives a seed phrase or private key. Wallet signing remains inside the user's Phantom extension.
+
+If confirmation is pending, keep the tab open and choose **Check transaction status**.
+This reads the existing signature and never asks the wallet to send again. A null,
+unavailable or merely processed status remains unresolved. A confirmed execution
+failure is recorded as failed. If receipt recording fails after confirmation,
+**Retry receipt recording** saves that retained result without querying or signing
+again. Every new send requires a fresh assessment.
+
+Recovery is held only in this tab's memory. Reloading or opening another tab does
+not restore it; keep the signature and inspect Phantom or Solana Explorer before
+starting a new session. An error before the app receives a signature does not
+prove that no broadcast occurred. This flow does not change the wallet adapter's
+fallback behavior or guarantee exactly-once execution on-chain.
 
 ## Product boundary
 

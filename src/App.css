@@ -151,6 +151,14 @@ textarea { line-height: 1.45; resize: vertical; }
 .empty-state { align-items: center; color: var(--muted); display: flex; gap: 10px; min-height: 126px; }
 .policy-summary { color: var(--muted); font-size: 12px; }
 .policy-summary strong { color: var(--ink); }
+.submission-status { border-top: 1px solid var(--line); margin-top: 20px; padding-top: 18px; }
+.submission-status h3 { color: var(--ink); font-size: 14px; margin: 0 0 10px; }
+.submission-status p { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 8px 0; overflow-wrap: anywhere; }
+.submission-status code { color: var(--ink); font-family: var(--mono); font-size: 12px; }
+.submission-status a { color: var(--green); font-size: 13px; }
+.submission-status .submission-error { color: var(--red); }
+.submission-status .button { margin-top: 10px; }
+.submission-status small { color: var(--muted); display: block; font-size: 12px; line-height: 1.5; margin-top: 10px; }
 
 .side-heading { color: var(--ink); justify-content: space-between; margin-bottom: 15px; }
 .side-heading p { color: var(--muted); font-size: 12px; margin: 4px 0 0; }
