@@ -1,8 +1,8 @@
 import { verifyReceiptLedgerBundle } from '../src/domain/receipt-ledger.ts'
 import { solanaTransferMemo } from '../src/domain/receipt.ts'
 import { NETWORK_IDS, solanaChainAdapter, validateReceiptWithDefaultRegistry } from '../src/domain/chain-registry.ts'
+import { devnetGenesis } from './devnet-rpc.mjs'
 
-const devnetGenesis = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
 const systemProgram = '11111111111111111111111111111111'
 const memoProgram = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
 const computeBudget = 'ComputeBudget111111111111111111111111111111'

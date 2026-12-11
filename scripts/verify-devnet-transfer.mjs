@@ -1,7 +1,6 @@
-import { execFile } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { promisify } from 'node:util'
+import { devnetGenesis, devnetRpc as rpc, publicDevnetRpc } from './devnet-rpc.mjs'
 import { createReceipt, solanaTransferMemo } from '../src/domain/receipt.ts'
 import { createReceiptLedgerBundle } from '../src/domain/receipt-ledger.ts'
 import { NETWORK_IDS } from '../src/domain/chain-registry.ts'
@@ -14,28 +13,10 @@ import {
   TransactionInstruction,
 } from '@solana/web3.js'
 
-const rpcUrl = process.env.SOLANA_RPC_URL ?? 'https://api.devnet.solana.com'
 const proofPath = process.env.INTENT_PROOF_PATH ?? 'docs/devnet-transaction-proof.json'
 const memoProgram = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
-const execFileAsync = promisify(execFile)
 const payer = Keypair.generate()
 const recipient = Keypair.generate().publicKey
-
-async function rpc(method, params) {
-  const body = JSON.stringify({ id: 1, jsonrpc: '2.0', method, params })
-  const { stdout } = await execFileAsync('curl', [
-    '--connect-timeout', '10',
-    '--max-time', '30',
-    '--silent',
-    '--show-error',
-    '--header', 'content-type: application/json',
-    '--data', body,
-    rpcUrl,
-  ])
-  const response = JSON.parse(stdout)
-  if (response.error) throw new Error(`${method}: ${response.error.message}`)
-  return response.result
-}
 
 async function waitForConfirmation(signature) {
   for (let attempt = 0; attempt < 24; attempt += 1) {
@@ -49,7 +30,7 @@ async function waitForConfirmation(signature) {
 }
 
 async function main() {
-  if (await rpc('getGenesisHash', []) !== 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG') {
+  if (await rpc('getGenesisHash', []) !== devnetGenesis) {
     throw new Error('Expected a Solana Devnet RPC endpoint.')
   }
   const action = {
@@ -99,7 +80,8 @@ async function main() {
     receiptId: receipt.id,
     payer: payer.publicKey.toBase58(),
     recipient: recipient.toBase58(),
-    rpcUrl,
+    clusterGenesisHash: devnetGenesis,
+    rpcUrl: (process.env.SOLANA_RPC_URL ?? publicDevnetRpc) === publicDevnetRpc ? publicDevnetRpc : undefined,
     signature,
     transferLamports,
     verifiedAt: new Date().toISOString(),
@@ -112,6 +94,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error)
+  console.error(error.message)
   process.exitCode = 1
 })

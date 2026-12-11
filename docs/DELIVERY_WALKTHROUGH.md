@@ -53,11 +53,11 @@ With Node 22.18 or later and the project dependencies installed, export the ledg
 npm run receipt:devnet -- ./intent-proof-ledger.json RECEIPT_ID
 ```
 
-The command verifies the exported chain locally, then sends only the transaction signature to the public Devnet RPC. It checks the cluster genesis and asks for the finalized transaction. A match requires successful execution and the app's transfer and memo instructions, including the signing fee payer, recipient, amount in lamports and trimmed intent note. Wallet-added compute-budget instructions may precede them.
+The command verifies the exported chain locally and checks the RPC's cluster genesis before sending the signature to look up the finalized transaction. By default it uses the public Solana Devnet RPC. Set `SOLANA_RPC_URL` to a trusted Devnet provider if you need an archival endpoint. The lookup sends no other receipt fields. A match requires successful execution and the app's transfer and memo instructions, including the signing fee payer, recipient, amount in lamports and trimmed intent note. Wallet-added compute-budget instructions may precede them.
 
 The JSON result is `matched` (exit 0), `invalid` or `mismatch` (exit 1), or `unavailable` (exit 2). An RPC can lack older transaction history or a transaction may still be confirming. A match corroborates the selected transfer against the trusted RPC. It does not authenticate the creator of the local ledger or establish who controlled the signing account. The receipt schema does not record an expected payer address.
 
-For a Devnet fixture, run `node scripts/verify-devnet-transfer.mjs` with a Devnet RPC that supports `requestAirdrop`. The script checks the cluster, requests test SOL for an ephemeral signer, and writes its proof and a companion ledger. Once the signature is finalized, pass the printed `ledgerPath` and `receiptId` to `npm run receipt:devnet --`. The public Devnet RPC can disable airdrops. The offline integration test exercises the same generator and reconciliation path with a local RPC fixture.
+For a Devnet fixture, run `node scripts/verify-devnet-transfer.mjs` with a Devnet RPC that supports `requestAirdrop`. Both commands use the same `SOLANA_RPC_URL` setting. The generator requests test SOL for an ephemeral signer and writes its proof and a companion ledger. Custom endpoint URLs are omitted from the proof because they can contain API keys. Once the signature is finalized, pass the printed `ledgerPath` and `receiptId` to `npm run receipt:devnet --`. The public Devnet RPC can disable airdrops. The offline integration test runs both command-line tools against a local RPC fixture.
 
 ## Delivery video narration
 
