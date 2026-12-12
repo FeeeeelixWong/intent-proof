@@ -40,7 +40,7 @@ export async function reconcileDevnetReceipt(bundle, receiptId, rpc) {
   try {
     if (await rpc('getGenesisHash', []) !== devnetGenesis) return unavailable('RPC is not Solana Devnet.')
     result = await rpc('getTransaction', [signature, {
-      commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 0,
+      commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 1,
     }])
   } catch {
     return unavailable('Devnet RPC request failed.')

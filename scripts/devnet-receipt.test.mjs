@@ -54,8 +54,23 @@ describe('reconciling an exported Devnet receipt', () => {
     transaction.transaction.message.instructions.unshift({ programId: 'ComputeBudget111111111111111111111111111111' })
     expect(await run()).toEqual({ status: 'matched', signature, lamports: 2500000, slot: 1234 })
     expect(rpc.mock.calls).toEqual([['getGenesisHash', []], ['getTransaction', [signature, {
-      commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 0,
+      commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 1,
     }]]])
+  })
+
+  it.each(['legacy', 0, 1])('reconciles a parsed %s transaction', async version => {
+    const { run, rpc, transaction } = await fixture()
+    transaction.version = version
+    rpc.mockImplementation(async (method, params) => {
+      if (method === 'getGenesisHash') return genesis
+      if (typeof version === 'number' && params[1].maxSupportedTransactionVersion < version) {
+        throw new Error('RPC -32015: unsupported transaction version')
+      }
+      return transaction
+    })
+    expect((await run()).status).toBe('matched')
+    transaction.transaction.message.instructions[1].parsed = 'Different memo'
+    expect((await run()).status).toBe('mismatch')
   })
 
   it.each([

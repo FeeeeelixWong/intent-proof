@@ -82,7 +82,7 @@ it('reconciles the ledger with the instructions signed by the Devnet proof gener
     await expect(check()).rejects.toMatchObject({ code: 2, stdout: expect.stringContaining('No finalized transaction') })
     finalized = true
     const matched = JSON.parse((await check()).stdout)
-    expect(transactionRequest).toEqual([parsed.signature, { commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 }])
+    expect(transactionRequest).toEqual([parsed.signature, { commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 1 }])
     expect(matched).toEqual({ status: 'matched', slot: 1234, signature: proof.signature, lamports: 1000000 })
   } finally {
     await new Promise(resolve => server.close(resolve))
