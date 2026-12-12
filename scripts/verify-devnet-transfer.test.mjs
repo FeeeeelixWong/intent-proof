@@ -14,13 +14,17 @@ const generator = fileURLToPath(new URL('./verify-devnet-transfer.mjs', import.m
 const checker = fileURLToPath(new URL('./check-devnet-receipt.mjs', import.meta.url))
 const genesis = 'EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG'
 
-it('reconciles the ledger with the instructions signed by the Devnet proof generator', async () => {
+it.each(['rpc', 'external'])('reconciles signed instructions using %s Devnet funding', async funding => {
   const directory = await mkdtemp(join(tmpdir(), 'intentproof-ledger-'))
   const proofPath = join(directory, 'proof.json')
   let parsed
   let finalized = false
   let transactionRequest
   let cluster = 'wrong cluster'
+  let balanceAddress
+  let balance = 2_000_000
+  let changeCluster = false
+  let replaceSignature = false
   const calls = []
   const server = createServer(async (req, res) => {
     const chunks = []
@@ -30,13 +34,20 @@ it('reconciles the ledger with the instructions signed by the Devnet proof gener
     let result
     if (method === 'getGenesisHash') result = cluster
     else if (method === 'requestAirdrop') result = 'fixture-airdrop'
-    else if (method === 'getLatestBlockhash') result = { value: { blockhash: '11111111111111111111111111111111' } }
+    else if (method === 'getBalance') {
+      balanceAddress = params[0]
+      result = { value: balance }
+    } else if (method === 'getLatestBlockhash') {
+      if (changeCluster) cluster = 'wrong cluster'
+      result = { value: { blockhash: '11111111111111111111111111111111' } }
+    }
     else if (method === 'getSignatureStatuses') result = { value: [{ err: null, confirmationStatus: 'confirmed' }] }
     else if (method === 'sendTransaction') {
       const tx = Transaction.from(Buffer.from(params[0], 'base64'))
       const [payment, memo] = tx.instructions
       const transfer = SystemInstruction.decodeTransfer(payment)
       result = bs58.encode(tx.signature)
+      if (replaceSignature) result = 'unexpected'
       parsed = {
         signature: result, signed: tx.verifySignatures(), instructionCount: tx.instructions.length,
         accountKeys: [{ pubkey: tx.feePayer.toBase58(), signer: true, writable: true }],
@@ -61,11 +72,39 @@ it('reconciles the ledger with the instructions signed by the Devnet proof gener
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     const env = { ...process.env, SOLANA_RPC_URL: 'http://127.0.0.1:' + server.address().port + '/?token=test-only', INTENT_PROOF_PATH: proofPath }
-    await expect(exec(process.execPath, [generator], { env })).rejects.toThrow('Expected a Solana Devnet')
+    const args = funding === 'external' ? [generator, '--wait-for-funding'] : [generator]
+    const generate = () => exec(process.execPath, args, { env })
+    await expect(generate()).rejects.toThrow('Expected a Solana Devnet')
     expect(calls).toEqual(['getGenesisHash'])
     cluster = genesis
-    const generated = await exec(process.execPath, [generator], { env })
+    if (funding === 'external') {
+      balance = '2000000'
+      await expect(generate()).rejects.toThrow('Invalid Devnet balance')
+      balance = 2_000_000
+      changeCluster = true
+      await expect(generate()).rejects.toThrow('before signing')
+      expect(calls).not.toContain('sendTransaction')
+      changeCluster = false
+      cluster = genesis
+    } else {
+      replaceSignature = true
+      await expect(generate()).rejects.toThrow('Unexpected Devnet signature')
+      replaceSignature = false
+    }
+    await expect(readFile(proofPath)).rejects.toMatchObject({ code: 'ENOENT' })
+    await expect(readFile(proofPath + '.ledger.json')).rejects.toMatchObject({ code: 'ENOENT' })
+    const generated = await generate()
     const proof = JSON.parse(await readFile(proofPath, 'utf8'))
+    expect(JSON.parse(generated.stdout)).toEqual(proof)
+    if (funding === 'external') {
+      expect(calls).not.toContain('requestAirdrop')
+      expect(generated.stderr).toContain(proof.payer)
+      expect(balanceAddress).toBe(proof.payer)
+      expect(proof).not.toHaveProperty('airdropSignature')
+    } else {
+      expect(calls).not.toContain('getBalance')
+      expect(proof.airdropSignature).toBe('fixture-airdrop')
+    }
     expect(generated.stdout).not.toContain('test-only')
     expect(proof.clusterGenesisHash).toBe(genesis)
     expect(proof).not.toHaveProperty('rpcUrl')
