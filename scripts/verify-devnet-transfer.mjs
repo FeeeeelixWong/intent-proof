@@ -1,7 +1,11 @@
-import { execFile } from 'node:child_process'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { promisify } from 'node:util'
+import bs58 from 'bs58'
+import { devnetGenesis, devnetRpc as rpc, publicDevnetRpc } from './devnet-rpc.mjs'
+import { evaluateAction } from '../src/domain/policy.ts'
+import { createReceipt, solanaTransferMemo } from '../src/domain/receipt.ts'
+import { createReceiptLedgerBundle } from '../src/domain/receipt-ledger.ts'
+import { NETWORK_IDS } from '../src/domain/chain-registry.ts'
 import {
   Keypair,
   LAMPORTS_PER_SOL,
@@ -11,28 +15,10 @@ import {
   TransactionInstruction,
 } from '@solana/web3.js'
 
-const rpcUrl = process.env.SOLANA_RPC_URL ?? 'https://api.devnet.solana.com'
 const proofPath = process.env.INTENT_PROOF_PATH ?? 'docs/devnet-transaction-proof.json'
 const memoProgram = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr')
-const execFileAsync = promisify(execFile)
 const payer = Keypair.generate()
 const recipient = Keypair.generate().publicKey
-
-async function rpc(method, params) {
-  const body = JSON.stringify({ id: 1, jsonrpc: '2.0', method, params })
-  const { stdout } = await execFileAsync('curl', [
-    '--connect-timeout', '10',
-    '--max-time', '30',
-    '--silent',
-    '--show-error',
-    '--header', 'content-type: application/json',
-    '--data', body,
-    rpcUrl,
-  ])
-  const response = JSON.parse(stdout)
-  if (response.error) throw new Error(`${method}: ${response.error.message}`)
-  return response.result
-}
 
 async function waitForConfirmation(signature) {
   for (let attempt = 0; attempt < 24; attempt += 1) {
@@ -45,23 +31,61 @@ async function waitForConfirmation(signature) {
   throw new Error(`Timed out waiting for ${signature} to reach confirmed status.`)
 }
 
-async function main() {
-  const airdropSignature = await rpc('requestAirdrop', [payer.publicKey.toBase58(), 0.02 * LAMPORTS_PER_SOL])
-  await waitForConfirmation(airdropSignature)
+async function fundPayer(waitForFunding) {
+  const address = payer.publicKey.toBase58()
+  if (!waitForFunding) {
+    const signature = await rpc('requestAirdrop', [address, 0.02 * LAMPORTS_PER_SOL])
+    await waitForConfirmation(signature)
+    return signature
+  }
+  // Keep only the public address on stderr. Stdout stays machine-readable.
+  console.error(`Devnet only. Send at least 0.002 test SOL within five minutes to ${address}`)
+  const deadline = Date.now() + 300_000
+  while (Date.now() < deadline) {
+    const { value } = await rpc('getBalance', [address, { commitment: 'confirmed' }])
+    if (!Number.isSafeInteger(value) || value < 0) throw new Error('Invalid Devnet balance.')
+    if (value >= 0.002 * LAMPORTS_PER_SOL) return undefined
+    await new Promise(resolve => setTimeout(resolve, 3_000))
+  }
+  throw new Error('Timed out waiting for Devnet test SOL. Discard this temporary address.')
+}
+
+async function main(args) {
+  if (args.length > 1 || (args.length === 1 && args[0] !== '--wait-for-funding')) {
+    throw new Error('Usage: node scripts/verify-devnet-transfer.mjs [--wait-for-funding]')
+  }
+  if (await rpc('getGenesisHash', []) !== devnetGenesis) {
+    throw new Error('Expected a Solana Devnet RPC endpoint.')
+  }
+  const action = {
+    amountSol: 0.001, network: NETWORK_IDS.solanaDevnet,
+    recipient: recipient.toBase58(), intentNote: 'automated Devnet transfer verification',
+  }
+  const transferLamports = Math.round(action.amountSol * LAMPORTS_PER_SOL)
+  const memo = solanaTransferMemo(action.intentNote)
+  const assessment = evaluateAction(action, {
+    allowedRecipients: [recipient.toBase58()], maxAmountSol: 0.001,
+    dailyLimitSol: 0.001, requireIntentNote: true,
+  }, 0)
+  if (assessment.decision !== 'ALLOW') throw new Error(assessment.reason)
+  const airdropSignature = await fundPayer(args[0] === '--wait-for-funding')
 
   const transaction = new Transaction().add(
     SystemProgram.transfer({
       fromPubkey: payer.publicKey,
-      lamports: 0.001 * LAMPORTS_PER_SOL,
+      lamports: transferLamports,
       toPubkey: recipient,
     }),
     new TransactionInstruction({
-      data: Buffer.from('IntentProof: automated Devnet transfer verification'),
+      data: Buffer.from(memo),
       keys: [],
       programId: memoProgram,
     }),
   )
   const latestBlockhash = await rpc('getLatestBlockhash', [{ commitment: 'confirmed' }])
+  if (await rpc('getGenesisHash', []) !== devnetGenesis) {
+    throw new Error('Expected a Solana Devnet RPC endpoint before signing.')
+  }
   transaction.feePayer = payer.publicKey
   transaction.recentBlockhash = latestBlockhash.value.blockhash
   transaction.sign(payer)
@@ -70,26 +94,38 @@ async function main() {
     encoding: 'base64',
     preflightCommitment: 'confirmed',
   }])
+  if (signature !== bs58.encode(transaction.signature)) throw new Error('Unexpected Devnet signature.')
   await waitForConfirmation(signature)
+  const receipt = await createReceipt({
+    action, agentId: 'intentproof.devnet-verifier', decision: assessment.decision, status: 'submitted',
+    previousHash: null, reason: assessment.reason,
+    transactionSignature: signature,
+    evidence: { kind: 'solana-transfer', network: action.network, transactionSignature: signature },
+  })
+  const ledgerPath = proofPath + '.ledger.json'
   const proof = {
     airdropSignature,
     commitment: 'confirmed',
     explorerUrl: `https://explorer.solana.com/tx/${signature}?cluster=devnet`,
-    memo: 'IntentProof: automated Devnet transfer verification',
+    memo,
+    ledgerPath,
+    receiptId: receipt.id,
     payer: payer.publicKey.toBase58(),
     recipient: recipient.toBase58(),
-    rpcUrl,
+    clusterGenesisHash: devnetGenesis,
+    rpcUrl: (process.env.SOLANA_RPC_URL ?? publicDevnetRpc) === publicDevnetRpc ? publicDevnetRpc : undefined,
     signature,
-    transferLamports: 0.001 * LAMPORTS_PER_SOL,
+    transferLamports,
     verifiedAt: new Date().toISOString(),
   }
 
   await mkdir(dirname(proofPath), { recursive: true })
+  await writeFile(ledgerPath, JSON.stringify(createReceiptLedgerBundle([receipt]), null, 2) + '\n')
   await writeFile(proofPath, `${JSON.stringify(proof, null, 2)}\n`)
   console.log(JSON.stringify(proof, null, 2))
 }
 
-main().catch((error) => {
-  console.error(error)
+main(process.argv.slice(2)).catch((error) => {
+  console.error(error.message)
   process.exitCode = 1
 })

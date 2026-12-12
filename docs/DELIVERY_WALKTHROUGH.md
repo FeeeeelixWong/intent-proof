@@ -40,10 +40,48 @@ receipt chain.
 - The repository includes `scripts/verify-devnet-transfer.mjs`, which creates
   an ephemeral test signer and sends a transfer plus Memo through the public
   Devnet RPC. No private key is written to disk.
-- The public Devnet faucet returned a rate-limit response during the delivery
-  run. The final on-chain signature must therefore be made with an operator's
-  funded Devnet Phantom wallet. This is intentionally a user-controlled step,
-  not an automated substitute.
+- The public faucet rate-limited the original browser walkthrough. An operator
+  still approves the browser transfer in a funded Devnet Phantom wallet.
+- On 2026-12-12 the standalone generator sent a [Devnet test transfer](https://explorer.solana.com/tx/W6XT1RKkttjjU6fWvdCHPxMwKx23mPAiepFnzsYmS9bafqfqLjXQuT8QRgU1cjsmGTNPdqrHuPLatopRHeaHQvL?cluster=devnet).
+  The checker matched 1,000,000 lamports at finalized slot 532299976. Changing
+  the receipt to claim one more lamport produced `invalid` with its original
+  hash and `mismatch` after rebuilding the hash and ledger metadata.
+
+## Check a submitted receipt against Solana Devnet
+
+With Node 22.18 or later and the project dependencies installed, export the ledger from the app. Copy the `id` of a submitted Devnet receipt and run:
+
+```sh
+npm run receipt:devnet -- ./intent-proof-ledger.json RECEIPT_ID
+```
+
+The command verifies the exported chain locally and checks the RPC's cluster genesis before sending the signature to look up the finalized transaction. By default it uses the public Solana Devnet RPC. Set `SOLANA_RPC_URL` to a trusted Devnet provider if you need an archival endpoint. The lookup sends no other receipt fields. A match requires successful execution and the app's transfer and memo instructions, including the signing fee payer, recipient, amount in lamports and trimmed intent note. Wallet-added compute-budget instructions may precede them.
+
+The reader requests parsed legacy, v0 and v1 transactions. Each goes through the same transfer and memo checks. For example, [this finalized Devnet v1 transaction](https://explorer.solana.com/tx/46x2i4twEDS7gmGht3Sg7z6qJiCaP4uTFqtX23E9KUCq12j6QCNkr7TTw63qURenXL3Jm85Mb8dQCsDZAgWTAQH?cluster=devnet) contains unrelated instructions. An otherwise valid test receipt referencing its signature produces `mismatch`. An RPC request limited to v0 returns error `-32015` for the same signature.
+
+The JSON result is `matched` (exit 0), `invalid` or `mismatch` (exit 1), or `unavailable` (exit 2). An RPC can lack older transaction history or a transaction may still be confirming. A match corroborates the selected transfer against the trusted RPC. It does not authenticate the creator of the local ledger or establish who controlled the signing account. The receipt schema does not record an expected payer address.
+
+### Generate a fresh example
+
+The checker above is read-only. The following optional command sends a single
+0.001 SOL transfer with an intent memo on **Devnet** using two temporary accounts.
+
+```sh
+node scripts/verify-devnet-transfer.mjs --wait-for-funding
+```
+
+1. Request at least 0.002 **test SOL** from a Devnet faucet for the public
+   address printed on stderr. The generator checks its balance for five minutes.
+   Never send real funds. The accounts are discarded when the process exits.
+2. The generator checks the test policy and Devnet genesis before signing.
+   It writes the proof and companion ledger after confirmation. The JSON on
+   stdout gives the `ledgerPath` and `receiptId`. Custom RPC URLs are omitted.
+3. Pass those two values to `npm run receipt:devnet --`. If finalization is still
+   pending, rerun only the checker.
+
+Omit the flag for a Devnet RPC that supports `requestAirdrop`. Both commands
+read `SOLANA_RPC_URL`. No third-party faucet is called by the flag. The offline
+integration test exercises both paths with a loopback RPC.
 
 ## Delivery video narration
 
