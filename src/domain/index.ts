@@ -32,6 +32,7 @@ export {
   type X402PaymentAction,
   type X402PaymentEvidence,
 } from './receipt'
+export { reviewTransactionReferences, type ReferenceReview } from './reference-review'
 export { createReceiptAppender } from './receipt-chain'
 export {
   RECEIPT_LEDGER_SCHEMA,

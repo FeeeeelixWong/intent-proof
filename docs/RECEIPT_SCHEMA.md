@@ -54,6 +54,52 @@ Callers may supply receipt validators such as `validateReceiptWithDefaultRegistr
 
 Changing a decision, reason, amount, address, evidence digest, transaction reference, or previous hash invalidates verification.
 
+## Reviewing overlapping exports
+
+A reviewer has Monday's export and Tuesday's longer export. Tuesday starts
+with Monday's receipt, then adds a different receipt citing the same transaction.
+With dependencies installed and Node.js 22.18+ or 24+, run this offline:
+
+```sh
+node scripts/review-references.mjs monday.json tuesday.json
+```
+
+```json
+{
+  "outcome": "review",
+  "rows": 3,
+  "repeats": 1,
+  "excluded": 0,
+  "distinctReferences": 1,
+  "shared": [[{"file": 1, "row": 1}, {"file": 2, "row": 2}]],
+  "missing": []
+}
+```
+
+Inspect the first row of the first file and the second row of the second file.
+Both file order and receipt position start at one. The report omits file names,
+addresses, transaction IDs and receipt text. For the same check in code, call
+`await reviewTransactionReferences([monday, tuesday])` from the domain module.
+
+| Exit | Outcome | Meaning |
+| --- | --- | --- |
+| 0 | `no_overlap` | No shared or missing references among the claims examined. An empty ledger also has zero claims. |
+| 1 | `review` | Inspect each group in `shared` and each claim in `missing` before aggregating. |
+| 2 | `invalid` | No report. Check the error code and file position (zero for no input), plus the row when available. |
+
+The reviewer checks every v1 ledger with the default registry, including
+replayed rows. It counts identical receipt hashes after their first appearance
+as `repeats`. Of the remaining rows it sets aside approved, blocked and failed
+events as `excluded`. Submitted and settled receipts are grouped by network
+and transaction ID. A Solana signature can come from evidence or a legacy
+top-level field. An x402 reference comes from the settlement. Surrounding
+whitespace is ignored and only EVM hex is case insensitive.
+
+A batch can legitimately share one reference. Inspect instructions or logs
+to distinguish payments. A reference alone establishes neither finality nor
+payment amount. The report uses local files in memory, makes no RPC calls
+and cannot authenticate the source of a ledger.
+
 ## Integration flow
 
 ```text

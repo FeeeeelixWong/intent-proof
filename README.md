@@ -87,6 +87,13 @@ comment to claim it, and submit a focused pull request.
 - [`REWARDS.md`](REWARDS.md) explains the post-submission review for discretionary contributor awards of up to 100 USDC.
 - Accepted contributors are credited in release notes, and outstanding agent contributions may also receive a contributor award after review.
 
+## Review overlapping exports
+
+With Node.js 22.18+ or 24+ and dependencies installed, run
+`node scripts/review-references.mjs monday.json tuesday.json` offline.
+The [reference review](docs/RECEIPT_SCHEMA.md#reviewing-overlapping-exports) distinguishes
+a repeated receipt from two different receipts citing the same transaction.
+
 ## Validation
 
 ```bash
