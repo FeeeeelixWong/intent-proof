@@ -14,7 +14,7 @@ it('reads two files offline, reports positions only, and never emits partial res
   const fixture = {
     action: {
       amountSol: 1, network: NETWORK_IDS.solanaDevnet,
-      intentNote: 'private memo', recipient: '1'.repeat(32),
+      intentNote: 'private "memo": C:\\bills\\', recipient: '1'.repeat(32),
     },
     agentId: 'local', decision: 'ALLOW', status: 'submitted',
     transactionSignature: '1'.repeat(64), reason: 'private reason',
@@ -32,13 +32,23 @@ it('reads two files offline, reports positions only, and never emits partial res
   }
 
   try {
-    writeFileSync(a, JSON.stringify(createReceiptLedgerBundle([first])))
+    writeFileSync(a, '\uFEFF' + JSON.stringify(createReceiptLedgerBundle([first]), null, 2))
     writeFileSync(b, JSON.stringify(createReceiptLedgerBundle([first, second])))
     expect(run(0, a, a)).toMatchObject({ outcome: 'no_overlap', repeats: 1 })
     expect(run(1, a, b)).toEqual({
       outcome: 'review', rows: 3, repeats: 1, excluded: 0, distinctReferences: 1,
       shared: [[{ file: 1, row: 1 }, { file: 2, row: 2 }]], missing: [],
     })
+    // Both objects look valid after the usual last-key-wins JSON parse.
+    const valid = JSON.stringify(createReceiptLedgerBundle([first]))
+    const duplicateList = '{"receipts":[],' + valid.slice(1)
+    const duplicateAmount = valid.replace('"amountSol":', '"amount\\u0053ol":2,"amountSol":')
+    for (const text of [duplicateList, duplicateAmount]) {
+      expect(text).not.toBe(valid)
+      expect(JSON.parse(text)).toEqual(JSON.parse(valid))
+      writeFileSync(b, text)
+      expect(run(2, a, b)).toEqual({ outcome: 'invalid', file: 2, code: 'unreadable_input' })
+    }
     writeFileSync(b, '{"private":')
     expect(run(2, a, b)).toEqual({ outcome: 'invalid', file: 2, code: 'unreadable_input' })
     expect(run(2)).toEqual({ outcome: 'invalid', file: 0, code: 'no_input' })

@@ -121,6 +121,11 @@ addresses, transaction IDs and receipt text. For the same check in code, call
 | 1 | `review` | Inspect each group in `shared` and each claim in `missing` before aggregating. |
 | 2 | `invalid` | No report. Check the error code and file position (zero for no input), plus the row when available. |
 
+Use UTF-8 JSON with unique field names in each object. The CLI rejects
+repeated names, including equivalent Unicode escapes, as `unreadable_input`.
+This check needs the original text. If you pass parsed objects to the
+domain function, check for duplicate names before decoding the input.
+
 The reviewer checks every v1 ledger with the default registry, including
 replayed rows. It counts identical receipt hashes after their first appearance
 as `repeats`. Of the remaining rows it sets aside approved, blocked and failed
