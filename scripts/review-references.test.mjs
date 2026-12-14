@@ -49,6 +49,12 @@ it('reads two files offline, reports positions only, and never emits partial res
       writeFileSync(b, text)
       expect(run(2, a, b)).toEqual({ outcome: 'invalid', file: 2, code: 'unreadable_input' })
     }
+    const damaged = Buffer.from(valid)
+    const timestamp = damaged.indexOf(JSON.stringify(JSON.parse(valid).exportedAt))
+    expect(timestamp).toBeGreaterThan(0)
+    damaged[timestamp + 1] = 0xff
+    writeFileSync(b, damaged)
+    expect(run(2, a, b)).toEqual({ outcome: 'invalid', file: 2, code: 'unreadable_input' })
     writeFileSync(b, '{"private":')
     expect(run(2, a, b)).toEqual({ outcome: 'invalid', file: 2, code: 'unreadable_input' })
     expect(run(2)).toEqual({ outcome: 'invalid', file: 0, code: 'no_input' })
