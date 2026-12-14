@@ -55,7 +55,7 @@ With Node 22.18 or later and the project dependencies installed, export the ledg
 npm run receipt:devnet -- ./intent-proof-ledger.json RECEIPT_ID
 ```
 
-Save the ledger as UTF-8 JSON. The CLI accepts a leading UTF-8 byte order mark and rejects malformed bytes before any network request. When called from JavaScript, the checker takes a snapshot before hashing so that a UI refresh cannot change the reference or memo during a lookup. Start another check to inspect a newer export.
+Save the ledger as UTF-8 JSON. The CLI accepts a leading UTF-8 byte order mark and rejects malformed bytes or repeated names within an object before any network request. A second spelling of the amount using a Unicode escape also counts as a repeat. The JavaScript API receives parsed objects, so callers need to check field names while they still have the original text. When called from JavaScript, the checker takes a snapshot before hashing so that a UI refresh cannot change the reference or memo during a lookup. Start another check to inspect a newer export.
 
 The command verifies the exported chain locally and checks the RPC's cluster genesis before sending the signature to look up the finalized transaction. By default it uses the public Solana Devnet RPC. Set `SOLANA_RPC_URL` to a trusted Devnet provider if you need an archival endpoint. The lookup sends no other receipt fields. A match requires successful execution and the app's transfer and memo instructions, including the signing fee payer, recipient, amount in lamports and trimmed intent note. Wallet-added compute-budget instructions may precede them.
 

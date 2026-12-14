@@ -129,6 +129,15 @@ it.each(['rpc', 'external'])('reconciles signed instructions using %s Devnet fun
     expect(transactionRequest).toEqual([parsed.signature, { commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 1 }])
     expect(matched).toEqual({ status: 'matched', slot: 1234, signature: proof.signature, lamports: 1000000 })
     if (funding === 'rpc') {
+      // Plain JSON.parse would silently keep the original amount and match.
+      const ambiguous = ledger.replace('"amountSol":', '"amount\\u0053ol":9,"amountSol":')
+      expect(ambiguous).not.toBe(ledger)
+      expect(JSON.parse(ambiguous)).toEqual(JSON.parse(ledger))
+      await writeFile(proof.ledgerPath, ambiguous)
+      calls.length = 0
+      await expect(check()).rejects.toMatchObject({ code: 1, stdout: expect.stringContaining('"invalid"') })
+      expect(calls).toEqual([])
+
       // exportedAt is outside the receipt hash. A lossy decoder could silently replace this byte.
       const damaged = Buffer.from(ledger)
       const offset = damaged.indexOf(JSON.stringify(JSON.parse(ledger).exportedAt))

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readLedgerJson } from './read-ledger-json.mjs'
 import { reconcileDevnetReceipt } from './devnet-receipt.mjs'
 import { devnetRpc } from './devnet-rpc.mjs'
 
@@ -6,10 +6,9 @@ async function check(args) {
   if (args.length !== 2) throw new Error('Usage: npm run receipt:devnet -- LEDGER.json RECEIPT_ID')
   let bundle
   try {
-    const bytes = await readFile(args[0])
-    bundle = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
+    bundle = await readLedgerJson(args[0])
   } catch {
-    return { status: 'invalid', reason: 'Could not read the ledger file as UTF-8 JSON.' }
+    return { status: 'invalid', reason: 'Could not read the ledger file as UTF-8 JSON with unique field names.' }
   }
   return reconcileDevnetReceipt(bundle, args[1], devnetRpc)
 }
