@@ -8,6 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
+    "receipt:devnet": "node scripts/check-devnet-receipt.mjs",
     "test": "vitest run"
   },
   "dependencies": {

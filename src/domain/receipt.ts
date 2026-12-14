@@ -2,6 +2,10 @@ import type { ActionDraft, PolicyDecision } from './policy'
 
 export const AUDIT_RECEIPT_SCHEMA = 'intentproof.audit-receipt.v1' as const
 
+export function solanaTransferMemo(intentNote: string): string {
+  return 'IntentProof:' + intentNote.trim()
+}
+
 export type X402PaymentAction = {
   amount: string
   asset: string

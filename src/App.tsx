@@ -37,7 +37,7 @@ import {
   defaultChainRegistry,
   validateReceiptWithDefaultRegistry,
 } from './domain/chain-registry'
-import { shortHash, type AuditReceipt } from './domain/receipt'
+import { shortHash, solanaTransferMemo, type AuditReceipt } from './domain/receipt'
 import { createReceiptAppender } from './domain/receipt-chain'
 import {
   createReceiptLedgerBundle,
@@ -296,7 +296,7 @@ function App() {
           toPubkey: recipientKey,
         }),
         new solana.TransactionInstruction({
-          data: new TextEncoder().encode(`IntentProof:${actionDraft.intentNote.trim()}`) as unknown as Buffer,
+          data: new TextEncoder().encode(solanaTransferMemo(actionDraft.intentNote)) as unknown as Buffer,
           keys: [],
           programId: new solana.PublicKey(MEMO_PROGRAM_ADDRESS),
         }),
