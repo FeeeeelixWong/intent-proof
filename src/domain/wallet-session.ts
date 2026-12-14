@@ -18,10 +18,11 @@ export function createWalletSession(changed: (address: string | null, invalidate
 
   function dispose() {
     sequence++
-    unsubscribe()
+    const detach = unsubscribe
     unsubscribe = () => {}
     payer = null
     provider = null
+    detach()
   }
 
   async function connect(next: SolanaWalletProvider) {
@@ -31,17 +32,23 @@ export function createWalletSession(changed: (address: string | null, invalidate
       provider = next
       if (next.on && next.removeListener) {
         const account: WalletListener = (key) => {
-          if (provider !== next) return
+          // The same provider can reconnect before an old event is delivered.
+          if (unsubscribe !== detach) return
           sequence++
           update(key?.toBase58() ?? null)
         }
-        const disconnect = () => account(null)
-        next.on('accountChanged', account)
-        next.on('disconnect', disconnect)
-        unsubscribe = () => {
+        const disconnect = () => {
+          if (unsubscribe !== detach) return
+          dispose()
+          changed(null, true)
+        }
+        const detach = () => {
           next.removeListener?.('accountChanged', account)
           next.removeListener?.('disconnect', disconnect)
         }
+        unsubscribe = detach
+        next.on('accountChanged', account)
+        next.on('disconnect', disconnect)
       }
     }
     const attempt = ++sequence
@@ -52,7 +59,9 @@ export function createWalletSession(changed: (address: string | null, invalidate
         update('publicKey' in next ? next.publicKey?.toBase58() ?? null : address)
       }
     } catch (error) {
-      if (attempt === sequence) throw error
+      if (attempt !== sequence) return
+      if (!payer) dispose()
+      throw error
     }
   }
 

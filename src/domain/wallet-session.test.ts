@@ -57,6 +57,61 @@ describe('Phantom payer session', () => {
     expect(session.current()).toBeNull()
   })
 
+  it('detaches after a cancelled first connection and lets the user retry', async () => {
+    const { session, wallet, listeners, changed, switchTo } = fixture()
+    wallet.connect.mockRejectedValueOnce(new Error('cancelled'))
+    await expect(session.connect(wallet)).rejects.toThrow('cancelled')
+    switchTo('B')
+    expect(session.current()).toBeNull()
+    expect(changed).not.toHaveBeenCalled()
+    expect(listeners.size).toBe(0)
+
+    await session.connect(wallet)
+    expect(session.current()?.address).toBe('B')
+    expect(listeners.size).toBe(2)
+  })
+
+  it('ignores queued callbacks after reconnecting to the same provider', async () => {
+    const { session, wallet, listeners, changed, switchTo } = fixture()
+    await session.connect(wallet)
+    const oldAccount = listeners.get('accountChanged')!
+    const oldDisconnect = listeners.get('disconnect')!
+    oldDisconnect()
+    expect(session.current()).toBeNull()
+    await session.connect(wallet)
+    const reconnected = session.current()
+    changed.mockClear()
+    oldAccount(key('B'))
+    oldDisconnect()
+    expect(session.current()).toBe(reconnected)
+    expect(changed).not.toHaveBeenCalled()
+    switchTo('C')
+    expect(changed).toHaveBeenCalledWith('C', true)
+  })
+
+  it('keeps an active connection when a repeated connect prompt is cancelled', async () => {
+    const { session, wallet, switchTo } = fixture()
+    await session.connect(wallet)
+    const active = session.current()
+    wallet.connect.mockRejectedValueOnce(new Error('cancelled'))
+    await expect(session.connect(wallet)).rejects.toThrow('cancelled')
+    expect(session.current()).toBe(active)
+    switchTo('B')
+    expect(session.current()?.address).toBe('B')
+  })
+
+  it('does not let a late cancellation close a newer session', async () => {
+    const { session, wallet, switchTo } = fixture()
+    let cancel!: (error: Error) => void
+    wallet.connect.mockImplementationOnce(() => new Promise((_, reject) => { cancel = reject }))
+    const pending = session.connect(wallet)
+    await session.connect(wallet)
+    cancel(new Error('cancelled'))
+    await pending
+    switchTo('B')
+    expect(session.current()?.address).toBe('B')
+  })
+
   it('checks the live payer before the prompt even when the extension omitted the event', async () => {
     const { session, wallet, changed } = fixture()
     await session.connect(wallet)
