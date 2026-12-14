@@ -42,6 +42,34 @@ test('checkpoint exchange through files, stdout and exit status', async t => {
   assert.equal(accepted.status, 0, accepted.stderr)
   assert.deepEqual(JSON.parse(accepted.stdout), { receiptCount: 2, tipHash: next.hash })
 
+  // These files would enroll the original history under a last-key-wins parser.
+  const text = await readFile(bundle, 'utf8')
+  const repeated = '{"receipts":[],' + text.slice(1)
+  const repeatedCount = '{"receipt\\u0043ount":0,' + enrolled.stdout.slice(1)
+  assert.deepEqual(JSON.parse(repeated), JSON.parse(text))
+  assert.deepEqual(JSON.parse(repeatedCount), JSON.parse(enrolled.stdout))
+  await writeFile(checkpoint, repeatedCount)
+  const ambiguous = run('--after', checkpoint, bundle)
+  assert.equal(ambiguous.status, 1)
+  assert.equal(ambiguous.stdout, '')
+  assert.match(ambiguous.stderr, /checkpoint/)
+  await writeFile(checkpoint, enrolled.stdout)
+
+  const damaged = Buffer.from(text)
+  const timestamp = damaged.indexOf(JSON.stringify(JSON.parse(text).exportedAt))
+  assert.ok(timestamp > 0)
+  damaged[timestamp + 1] = 0xff
+  for (const input of [repeated, damaged]) {
+    await writeFile(bundle, input)
+    const refused = run('--enroll', bundle)
+    assert.equal(refused.status, 1)
+    assert.equal(refused.stdout, '')
+    assert.match(refused.stderr, /export/)
+  }
+
+  await writeFile(bundle, '\uFEFF' + text)
+  assert.equal(run('--after', checkpoint, bundle).stdout, accepted.stdout)
+
   const sibling = await createReceipt({ ...draft, previousHash: null })
   await saveExport([sibling])
   const fork = run('--after', checkpoint, bundle)

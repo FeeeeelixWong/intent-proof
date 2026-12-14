@@ -89,6 +89,12 @@ node scripts/check-ledger.mjs --enroll first-export.json > checkpoint-1.json
 node scripts/check-ledger.mjs --after checkpoint-1.json next-export.json > checkpoint-2.json
 ```
 
+Use UTF-8 JSON for both files. A leading byte order mark is fine. Invalid
+bytes and repeated names in one object (including escaped spellings) stop
+the check before it prints a checkpoint. This requires the original file.
+If your application passes parsed data to the domain API, check for
+duplicate names before passing it through a last-value-wins parser.
+
 Each successful command writes the next checkpoint to stdout and exits with status 0. Use a fresh output path every time. Keep the previous checkpoint until you have checked the exit status, since the shell creates the output file even if verification fails. The verifier reads local files, applies the default chain registry, and sends diagnostics to stderr. Run `node --test scripts/check-ledger.integration.mjs` to exercise the same commands against generated receipts.
 
 ## Integration flow

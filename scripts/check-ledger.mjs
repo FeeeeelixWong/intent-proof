@@ -1,12 +1,12 @@
-import { readFile } from 'node:fs/promises'
+import { readLedgerJson } from './read-ledger-json.mjs'
 import { validateReceiptWithDefaultRegistry } from '../src/domain/chain-registry.ts'
 import { verifyLedgerContinuation } from '../src/domain/ledger-continuity.ts'
 
 async function readJson(path, label) {
   try {
-    return JSON.parse(await readFile(path, 'utf8'))
+    return await readLedgerJson(path)
   } catch {
-    throw new Error(`Could not read ${label} as JSON.`)
+    throw new Error(`Could not read ${label} as UTF-8 JSON with unique field names.`)
   }
 }
 
