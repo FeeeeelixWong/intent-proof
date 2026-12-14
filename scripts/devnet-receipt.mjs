@@ -10,9 +10,12 @@ const computeBudget = 'ComputeBudget111111111111111111111111111111'
 const unavailable = reason => ({ status: 'unavailable', reason })
 const mismatch = reason => ({ status: 'mismatch', reason })
 
-export async function reconcileDevnetReceipt(bundle, receiptId, rpc) {
+export async function reconcileDevnetReceipt(input, receiptId, rpc) {
+  let bundle
   let verification
   try {
+    // Both hashing and RPC calls yield. Read one export throughout the check.
+    bundle = structuredClone(input)
     verification = await verifyReceiptLedgerBundle(bundle, [validateReceiptWithDefaultRegistry])
   } catch {
     return { status: 'invalid', reason: 'Malformed receipt ledger.' }

@@ -89,6 +89,28 @@ describe('reconciling an exported Devnet receipt', () => {
     expect((await run()).status).toBe('mismatch')
   })
 
+  it('looks up only the signature from the export supplied at the start of verification', async () => {
+    const { run, bundle, rpc } = await fixture()
+    const pending = run()
+    const row = bundle.receipts[0]
+    row.transactionSignature = bs58.encode(new Uint8Array(64).fill(8))
+    row.evidence.transactionSignature = row.transactionSignature
+    expect((await pending).status).toBe('matched')
+    expect(rpc.mock.calls[1][1][0]).toBe(signature)
+    rpc.mockClear()
+    expect((await run()).status).toBe('invalid')
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('keeps the verified intent when a caller updates the view during the lookup', async () => {
+    const { run, bundle, rpc } = await fixture()
+    rpc.mockImplementationOnce(async () => {
+      bundle.receipts[0].action.intentNote = 'Invoice 42'
+      return genesis
+    })
+    expect((await run()).status).toBe('matched')
+  })
+
   it('reports unavailable when the RPC is on a different cluster', async () => {
     const { run, rpc } = await fixture()
     rpc.mockResolvedValueOnce('other')

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { mkdtemp, readFile, rm, rmdir } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -120,9 +120,25 @@ it.each(['rpc', 'external'])('reconciles signed instructions using %s Devnet fun
     cluster = genesis
     await expect(check()).rejects.toMatchObject({ code: 2, stdout: expect.stringContaining('No finalized transaction') })
     finalized = true
+    const ledger = await readFile(proof.ledgerPath, 'utf8')
+    if (funding === 'external') {
+      // Editors on Windows can add a UTF-8 byte order mark.
+      await writeFile(proof.ledgerPath, '\uFEFF' + ledger)
+    }
     const matched = JSON.parse((await check()).stdout)
     expect(transactionRequest).toEqual([parsed.signature, { commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 1 }])
     expect(matched).toEqual({ status: 'matched', slot: 1234, signature: proof.signature, lamports: 1000000 })
+    if (funding === 'rpc') {
+      // exportedAt is outside the receipt hash. A lossy decoder could silently replace this byte.
+      const damaged = Buffer.from(ledger)
+      const offset = damaged.indexOf(JSON.stringify(JSON.parse(ledger).exportedAt))
+      expect(offset).toBeGreaterThan(0)
+      damaged[offset + 1] = 0xff
+      await writeFile(proof.ledgerPath, damaged)
+      calls.length = 0
+      await expect(check()).rejects.toMatchObject({ code: 1, stdout: expect.stringContaining('"invalid"') })
+      expect(calls).toEqual([])
+    }
   } finally {
     await new Promise(resolve => server.close(resolve))
     await rm(proofPath, { force: true })
