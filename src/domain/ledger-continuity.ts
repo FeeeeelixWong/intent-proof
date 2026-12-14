@@ -30,12 +30,14 @@ export async function verifyLedgerContinuation(
     : typeof tipHash === 'string' && tipHash.length === 64 && /^[0-9a-f]+$/.test(tipHash)
   if (!validTip) return { valid: false, reason: 'invalid_checkpoint' }
 
-  const verified = await verifyReceiptLedgerBundle(bundle, validators)
+  // Hashing yields between receipts. A refresh must not mix two exports in one check.
+  const snapshot = structuredClone(bundle)
+  const verified = await verifyReceiptLedgerBundle(snapshot, [...validators])
   if (!verified.valid) return { valid: false, reason: 'invalid_bundle', issues: verified.issues }
   if (verified.receiptCount < receiptCount) return { valid: false, reason: 'shorter_than_checkpoint' }
 
   // The verified links commit this one receipt to the entire earlier prefix.
-  if (receiptCount > 0 && bundle.receipts[receiptCount - 1].hash !== tipHash) {
+  if (receiptCount > 0 && snapshot.receipts[receiptCount - 1].hash !== tipHash) {
     return { valid: false, reason: 'different_history' }
   }
 

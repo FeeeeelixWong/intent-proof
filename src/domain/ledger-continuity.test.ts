@@ -65,6 +65,38 @@ describe('continuity between exported ledgers', () => {
     })
   })
 
+  it('finishes checking the original export when the caller refreshes its view', async () => {
+    const first = await receipt('one', null)
+    const second = await receipt('two', first.hash)
+    const current = createReceiptLedgerBundle([first])
+    const next = createReceiptLedgerBundle([first, second])
+    const checkpoint = { receiptCount: 1, tipHash: first.hash }
+
+    const pending = verifyLedgerContinuation(current, checkpoint)
+    Object.assign(current, next)
+    expect(await pending).toEqual({ valid: true, appended: 0, checkpoint })
+    expect(await verifyLedgerContinuation(current, checkpoint)).toEqual({
+      valid: true, appended: 1, checkpoint: { receiptCount: 2, tipHash: second.hash },
+    })
+  })
+
+  it('uses the original receipt values and validator list for every row', async () => {
+    const first = await receipt('one', null)
+    const second = await receipt('two', first.hash)
+    const bundle = createReceiptLedgerBundle([first, second])
+    const calls: string[] = []
+    const validators = [(row: AuditReceipt) => {
+      calls.push(row.reason)
+      return []
+    }]
+
+    const pending = verifyLedgerContinuation(bundle, genesis, validators)
+    validators.length = 0
+    second.reason = 'Updated in the next view.'
+    expect(await pending).toMatchObject({ valid: true, appended: 2 })
+    expect(calls).toEqual(['Invoice approved.', 'Invoice approved.'])
+  })
+
   it('rejects inconsistent or malformed checkpoint pairs', async () => {
     const hash = 'ab'.repeat(32)
     for (const invalid of [

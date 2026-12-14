@@ -75,6 +75,11 @@ if (result.valid) {
 
 Each call verifies the whole bundle, including adapter checks, then matches the receipt at the saved position. A shorter valid history returns `shorter_than_checkpoint`. A valid history with a different receipt at that position returns `different_history`. For concurrent consumers, replace the saved checkpoint only if it still equals the one used in this check. This evidence establishes continuity with the saved prefix. Source authentication and independent confirmation of payments belong to the caller.
 
+The call snapshots the JSON export and copies the list of validators before the
+first asynchronous hash. A refresh can reuse the caller's objects while a check
+is in progress. Start another check to see the new export. This costs one copy
+of the export in memory. Validators should be pure functions of their input.
+
 ### Verify exported files locally
 
 On Node.js 22.18+ or 24+, install the project's dependencies and run the checker offline. Choose a first export whose source you already trust. Keep one checkpoint per ledger in a location controlled by the reviewer.
