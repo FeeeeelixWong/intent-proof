@@ -1,7 +1,13 @@
 import bs58 from 'bs58'
 
+export type WalletPublicKey = { toBase58: () => string }
+export type WalletListener = (key?: WalletPublicKey | null) => void
+
 export interface SolanaWalletProvider {
-  connect: () => Promise<{ publicKey: { toBase58: () => string } }>
+  connect: () => Promise<{ publicKey: WalletPublicKey }>
+  publicKey?: WalletPublicKey | null
+  on?: (event: 'accountChanged' | 'disconnect', listener: WalletListener) => void
+  removeListener?: (event: 'accountChanged' | 'disconnect', listener: WalletListener) => void
   isPhantom?: boolean
   request?: (args: {
     method: string
@@ -46,7 +52,9 @@ function wasTransactionRejected(error: unknown): boolean {
 export async function signAndSendWithPhantom(
   provider: SolanaWalletProvider,
   transaction: { serializeMessage: () => Uint8Array },
+  beforeSign?: () => void,
 ): Promise<{ signature: string }> {
+  beforeSign?.()
   try {
     return await provider.signAndSendTransaction(transaction)
   } catch (primaryError) {
@@ -54,6 +62,7 @@ export async function signAndSendWithPhantom(
 
     // The legacy request path is documented by Phantom and helps extensions
     // where the convenience method fails without presenting a confirmation UI.
+    beforeSign?.()
     return provider.request({
       method: 'signAndSendTransaction',
       params: { message: bs58.encode(transaction.serializeMessage()) },
