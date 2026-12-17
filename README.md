@@ -180,3 +180,32 @@ This project began as a working Solana product for the Superteam Agentic Enginee
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+
+## Verify the origin of an exported ledger offline
+
+A hash chain alone can be regenerated. To bind an export to a known issuer,
+use the domain API with Web Crypto Ed25519 support (Node 22.13+ or a
+compatible browser). Keep the exact JSON text and a separate signature.
+
+```ts
+import { attestLedger, verifyAttestedLedger } from './src/domain'
+
+// Issuer: signWithIssuer returns a Promise<ArrayBuffer> of 64 signature bytes.
+const signature = await attestLedger(exportJson, signWithIssuer)
+
+// Reviewer: provision the issuer public CryptoKey through a trusted channel.
+const result = await verifyAttestedLedger(exportJson, signature, trustedPublicKey)
+if (result.valid) {
+  console.log(result.bundle.receipts.length)
+} else {
+  console.error(result.reason) // invalid_signature or invalid_ledger
+}
+```
+
+The signed message is UTF-8 of `intentproof.receipt-ledger.ed25519.v1`,
+one zero byte, then the UTF-8 JSON text. The detached signature is 128
+lowercase hex characters. Reformatting JSON or changing line endings breaks
+verification. Both operations run the ledger and default registry checks.
+Only use the returned bundle on success. Never trust a key supplied alongside
+an untrusted export. An authentic export can still be old or incomplete.
+The signature establishes neither on-chain settlement nor wallet ownership.
