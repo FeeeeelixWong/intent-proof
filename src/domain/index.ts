@@ -47,3 +47,4 @@ export {
   createX402PaymentEvidence,
   type X402EvidenceInput,
 } from './x402-evidence'
+export { x402SpendReport } from './spend-report'
