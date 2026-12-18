@@ -47,3 +47,8 @@ export {
   createX402PaymentEvidence,
   type X402EvidenceInput,
 } from './x402-evidence'
+export {
+  traceDevnetApprovals,
+  type ApprovalTrace,
+  type SubmissionTrace,
+} from './approval-trace'
