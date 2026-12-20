@@ -44,6 +44,7 @@ import {
   verifyReceiptChain,
   verifyReceiptLedgerBundle,
 } from './domain/receipt-ledger'
+import { LedgerInspector } from './LedgerInspector'
 import './App.css'
 
 declare global {
@@ -525,6 +526,7 @@ function App() {
               </div>
             )}
           </section>
+          <LedgerInspector />
         </aside>
       </main>
     </div>

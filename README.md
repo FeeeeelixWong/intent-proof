@@ -67,6 +67,23 @@ npm run dev
 
 Open the URL printed by Vite. To submit a transfer, install Phantom, select **Devnet** in Phantom settings, obtain Devnet SOL from a faucet, and add a valid Devnet recipient to the local allowlist.
 
+## Check a received ledger
+
+In **Check an exported ledger**, choose a UTF-8 v1 JSON export (up to 2 MiB
+and 1,000 receipts). No wallet is needed. The inspector reads the file locally
+without adding it to the session. It checks the parsed data with the same
+ledger verifier and default network registry used for export. It reports
+the first issue by one-based receipt number or at bundle level.
+
+To reproduce, assess a draft and export the evidence chain. Check the file,
+then edit the first receipt's reason in a copy and select the copy. Expect
+an integrity failure at receipt #1. The session receipt count stays unchanged.
+Clear dismisses the result and ignores any check still in progress.
+
+A consistent ledger does not establish authorship, completeness, policy
+compliance or on-chain settlement. Only inspect ledger exports. Never select
+a wallet backup or secret material.
+
 ## Hosted demo
 
 After GitHub Pages is enabled, the demo is published at `https://feeeeelixwong.github.io/intent-proof/`.

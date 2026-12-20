@@ -160,6 +160,12 @@ textarea { line-height: 1.45; resize: vertical; }
 .allowlist p { margin: 0; }
 .allowlist code { background: var(--stone); border-radius: 4px; color: var(--ink); font-family: var(--mono); font-size: 12px; padding: 7px 8px; }
 .ledger-surface { min-height: 340px; }
+.inspector { font-size: 13px; line-height: 1.55; }
+.inspector p { color: #526058; margin: 10px 0 0; }
+.inspector-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.inspection:not(:empty) { margin-top: 14px; padding: 12px; border-radius: 5px; background: var(--stone); }
+.inspection[data-state="consistent"] { color: var(--green); background: var(--green-wash); font-weight: 700; }
+.inspection[data-state="invalid"] { color: #92311f; background: var(--red-wash); }
 .ledger-heading-actions { gap: 8px; }
 .ledger-actions { gap: 6px; }
 .integrity-chip {
