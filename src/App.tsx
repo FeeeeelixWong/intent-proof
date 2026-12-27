@@ -44,6 +44,7 @@ import {
   verifyReceiptChain,
   verifyReceiptLedgerBundle,
 } from './domain/receipt-ledger'
+import { ReceiptReview } from './ReceiptReview'
 import './App.css'
 
 declare global {
@@ -68,14 +69,6 @@ const defaultPolicy: AgentPolicy = {
 
 function compactAddress(value: string): string {
   return value.length > 14 ? `${value.slice(0, 6)}...${value.slice(-6)}` : value
-}
-
-function statusLabel(status: AuditReceipt['status']): string {
-  if (status === 'submitted') return 'Submitted on Devnet'
-  if (status === 'settled') return 'Settled'
-  if (status === 'approved') return 'Approved locally'
-  if (status === 'failed') return 'Settlement failed'
-  return 'Blocked locally'
 }
 
 function isSolanaAction(action: AuditReceipt['action']): action is ActionDraft {
@@ -509,10 +502,9 @@ function App() {
             {receipts.length === 0 ? (
               <div className="ledger-empty">No decisions recorded. Each assessment creates a hash-linked receipt in this browser session.</div>
             ) : (
-              <div className="ledger-list">
-                {[...receipts].reverse().map((receipt) => (
-                  <article className="receipt" key={receipt.id}>
-                    <div className="receipt-top"><span className={`receipt-status ${receipt.status}`}>{statusLabel(receipt.status)}</span><time>{new Date(receipt.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></div>
+              <ReceiptReview receipts={receipts}>
+                {(receipt) => (
+                  <>
                     <p>
                       {isSolanaAction(receipt.action)
                         ? `${receipt.action.amountSol.toFixed(3)} SOL · ${compactAddress(receipt.action.recipient || 'No recipient')}`
@@ -520,9 +512,9 @@ function App() {
                     </p>
                     <code>{shortHash(receipt.hash)}</code>
                     {receiptTransactionUrl(receipt) && <a href={receiptTransactionUrl(receipt) ?? undefined} target="_blank" rel="noreferrer">View transaction <ArrowUpRight size={13} /></a>}
-                  </article>
-                ))}
-              </div>
+                  </>
+                )}
+              </ReceiptReview>
             )}
           </section>
         </aside>
