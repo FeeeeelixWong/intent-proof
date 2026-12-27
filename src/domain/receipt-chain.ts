@@ -11,24 +11,39 @@ export function createReceiptAppender(
   onAppend: (receipt: AuditReceipt) => Promise<void> | void,
   factory: ReceiptFactory = createReceipt,
 ) {
-  let tip: AuditReceipt | null = null
+  const committed: AuditReceipt[] = []
+  let writeFailed = false
   let queue: Promise<void> = Promise.resolve()
 
-  return function appendReceipt(input: ReceiptInput): Promise<AuditReceipt> {
+  function appendReceipt(input: ReceiptInput): Promise<AuditReceipt> {
     const append = queue.then(async () => {
       const receipt = await factory({
         ...input,
-        previousHash: tip?.hash ?? null,
+        previousHash: committed.at(-1)?.hash ?? null,
       })
       await onAppend(receipt)
-      tip = receipt
+      committed.push(receipt)
       return receipt
     })
 
     queue = append.then(
       () => undefined,
-      () => undefined,
+      () => { writeFailed = true },
     )
     return append
   }
+
+  // Register the read on the current tail before any later writer can run.
+  // A failed write stops the next export. A retry reads only committed entries.
+  function snapshot(): Promise<AuditReceipt[] | null> {
+    return queue.then(() => {
+      if (writeFailed) {
+        writeFailed = false
+        return null
+      }
+      return committed.slice()
+    })
+  }
+
+  return Object.assign(appendReceipt, { snapshot })
 }
