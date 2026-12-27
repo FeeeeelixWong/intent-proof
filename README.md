@@ -67,6 +67,24 @@ npm run dev
 
 Open the URL printed by Vite. To submit a transfer, install Phantom, select **Devnet** in Phantom settings, obtain Devnet SOL from a faucet, and add a valid Devnet recipient to the local allowlist.
 
+## Review session receipts
+
+Under **Evidence chain**, open **Review receipt #1** to read the recorded
+decision, reason, intent note or resource, agent and timestamp. Cards appear
+newest first. Numbers start at 1 in the original export order and stay with
+each receipt as new ones arrive.
+
+With two or more receipts, search notes, reasons and resources or enter an
+exact position such as `#2`. Combine the search with a status to narrow the
+list. Filters apply only to this view. Copy still takes the latest receipt
+and Export still includes the full ledger.
+
+To try the [narrow-screen view](docs/session-review.png) without a wallet,
+leave the recipient blank and assess two different notes containing “March”
+and “April”, respectively. Search for “March” and use Tab and Enter to open
+receipt #1. Check its note and block reason, then try an unmatched term.
+**Reset filters** restores both cards and returns focus to the search box.
+
 ## Hosted demo
 
 After GitHub Pages is enabled, the demo is published at `https://feeeeelixwong.github.io/intent-proof/`.
