@@ -343,7 +343,12 @@ function App() {
   }
 
   async function exportReceipts() {
-    const bundle = createReceiptLedgerBundle(receipts)
+    const snapshot = await appendReceipt.snapshot()
+    if (!snapshot) {
+      setNotice('Export stopped because a receipt could not be saved. Review the ledger before retrying.')
+      return
+    }
+    const bundle = createReceiptLedgerBundle(snapshot)
     const verification = await verifyReceiptLedgerBundle(bundle, [validateReceiptWithDefaultRegistry])
     if (!verification.valid) {
       setNotice('Export stopped because the local evidence chain did not pass integrity verification.')

@@ -57,3 +57,42 @@ describe('receipt appender', () => {
     expect(receipts).toHaveLength(1)
   })
 })
+
+describe('receipt export cutoff', () => {
+  const input = (reason: string) => ({
+    action, agentId: 'agent', decision: 'ALLOW', reason, status: 'approved',
+  } as const)
+
+  it('waits for earlier writes and leaves later ones for the next export', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const append = createReceiptAppender((receipt) => {
+      if (receipt.reason === 'B') return gate
+    })
+
+    const first = await append(input('A'))
+    const pending = append(input('B'))
+    const snapshot = append.snapshot()
+    const later = append(input('C'))
+    release()
+
+    const second = await pending
+    const third = await later
+    expect(await snapshot).toEqual([first, second])
+    expect(await append.snapshot()).toEqual([first, second, third])
+  })
+
+  it('reports a failed write once without including it or poisoning later reads', async () => {
+    const append = createReceiptAppender((receipt) => {
+      if (receipt.reason === 'B') throw new Error('write failed')
+    })
+    const first = await append(input('A'))
+    const failed = append(input('B'))
+    const snapshot = append.snapshot()
+    await expect(failed).rejects.toThrow('write failed')
+    expect(await snapshot).toBeNull()
+    const third = await append(input('C'))
+    expect(third.previousHash).toBe(first.hash)
+    expect(await append.snapshot()).toEqual([first, third])
+  })
+})
