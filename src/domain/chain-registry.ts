@@ -212,7 +212,9 @@ export class ChainRegistry {
     return network.explorerTransactionUrl.replace('{tx}', transactionId.trim())
   }
 
-  validateReceipt(receipt: AuditReceipt): ChainRegistryIssue[] {
+  validateReceipt(
+    receipt: AuditReceipt | Pick<AuditReceipt, 'action' | 'evidence' | 'status'>,
+  ): ChainRegistryIssue[] {
     const issues: ChainRegistryIssue[] = []
     const action = receipt.action
     const networkId = action.network
