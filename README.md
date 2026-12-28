@@ -180,3 +180,7 @@ This project began as a working Solana product for the Superteam Agentic Enginee
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
+
+## Troubleshooting ledger exports
+
+[Generate a local diagnostic summary](docs/ledger-diagnostics.md) before sharing a verification failure. The command reports issue codes and sample row positions while keeping payment details on your machine.
