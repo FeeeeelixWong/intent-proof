@@ -125,6 +125,8 @@ The current browser demo follows the Solana path: Phantom signs a `SystemProgram
 
 ## x402 integration
 
+For a completed v2 `exact` exchange, [capture the selected offer](docs/RECEIPT_SCHEMA.md#capture-a-completed-x402-exchange) with `captureX402ExactExchange`. It returns the action and evidence together, even when the client chose the second of several offers.
+
 `createX402PaymentEvidence` hashes payment artifacts using canonical JSON. Raw payment authorizations are not copied into the receipt:
 
 ```ts

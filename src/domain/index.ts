@@ -47,3 +47,7 @@ export {
   createX402PaymentEvidence,
   type X402EvidenceInput,
 } from './x402-evidence'
+export {
+  captureX402ExactExchange,
+  type X402ExactExchangeInput,
+} from './x402-exchange'

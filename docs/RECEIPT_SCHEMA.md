@@ -38,6 +38,34 @@ An x402 receipt may bind:
 
 IntentProof stores digests instead of raw payment authorizations. This prevents an exported ledger from becoming a reusable authorization-bearing artifact while still allowing a party that possesses the original message to prove that it matches the receipt.
 
+### Capture a completed x402 exchange
+
+When a challenge lists several prices, copying `accepts[0]` into both the action and the evidence can yield an internally consistent receipt for the wrong price. The original documents are unavailable to a verifier of the exported ledger. Check the selection while the router still has all three documents.
+
+After the router has enforced policy and verified settlement, pass the three decoded [x402 v2 JSON objects](https://github.com/x402-foundation/x402/blob/main/specs/x402-specification-v2.md) to the offline adapter.
+
+```ts
+import { captureX402ExactExchange, createReceiptAppender } from './src/domain'
+
+const append = createReceiptAppender(saveReceipt)
+const captured = await captureX402ExactExchange({
+  publicResource: 'https://shop.example/catalog',
+  paymentRequired,
+  paymentPayload,
+  settlementResponse,
+})
+await append({ ...captured, agentId, decision, reason, status: 'settled' })
+```
+
+- Set `publicResource` from a known public endpoint. Its path will appear in the ledger. Use HTTPS without credentials, query or fragment. The challenge URL and any payload URL must match it verbatim.
+- The client's `accepted` object must match exactly one entry in `accepts` under the existing canonical JSON rules, including `extra` and timeout. The adapter supports `exact` with a positive integer amount in atomic units, encoded as a decimal string without leading zeros.
+- The result must report success on the selected network, include a transaction identifier and omit error fields. If supplied, the settled amount must match exactly. The default chain registry checks the network, recipient, asset and transaction formats. Pass a custom registry as the second argument for other registered networks.
+- The adapter snapshots the documents before hashing. The receipt carries public terms, three digests and the reported settlement result. Keep the original documents private. Handle a rejection outside the settled receipt path.
+
+This check covers consistency of the selected offer and reported outcome. The scheme payload and extensions are opaque. The router remains responsible for matching the exchange to its request and decision, validating the authorization, authenticating the settlement response and establishing finality. Two different transactions can share the same network and amount.
+
+Run `npm test -- src/domain/x402-exchange.test.ts` to reproduce the multi-offer capture and verify the exported bundle using synthetic data.
+
 ## Verification
 
 `verifyReceiptChain` checks:
