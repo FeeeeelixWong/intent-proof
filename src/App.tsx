@@ -56,7 +56,6 @@ declare global {
 }
 
 const DEVNET_RPC = 'https://api.devnet.solana.com'
-const MEMO_PROGRAM_ADDRESS = 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr'
 const agentId = 'audit-agent.local'
 
 const defaultPolicy: AgentPolicy = {
@@ -285,7 +284,10 @@ function App() {
 
     setIsSending(true)
     try {
-      const solana = await import('@solana/web3.js')
+      const [solana, { checkDevnetWire, MEMO_PROGRAM_ADDRESS }] = await Promise.all([
+        import('@solana/web3.js'),
+        import('./devnet-wire'),
+      ])
       const connection = new solana.Connection(DEVNET_RPC, 'confirmed')
       const payer = new solana.PublicKey(walletAddress)
       const recipientKey = new solana.PublicKey(actionDraft.recipient.trim())
@@ -305,6 +307,12 @@ function App() {
       transaction.feePayer = payer
       transaction.recentBlockhash = latest.blockhash
 
+      checkDevnetWire(transaction, {
+        action: actionDraft,
+        approval: approvedActionFingerprintRef.current,
+        payer: walletAddress,
+        blockhash: latest.blockhash,
+      })
       const { signature } = await signAndSendWithPhantom(provider, transaction)
       await connection.confirmTransaction({ ...latest, signature }, 'confirmed')
       await appendReceipt({
