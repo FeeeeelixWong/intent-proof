@@ -66,6 +66,8 @@ Use the receipt's `id` and the document's role: `paymentRequired`, `paymentPaylo
 
 The command checks ledger metadata, receipt hashes and links, and registered chain rules before comparing the selected digest. It prints a status and exits with 0 for `matched`, 1 for a failed verification (including a missing receipt or digest), and 2 for invalid usage or unreadable input. The original document stays on the local machine. TypeScript consumers can call `verifyX402Disclosure(bundle, receiptId, role, document)` from the public domain module.
 
+To check several documents against the same ledger without verifying it repeatedly, call `verifyX402Disclosures(bundle, [{ receiptId, role, document }, ...])`. It verifies the ledger once and returns `{ valid, matched, total, entries }`, where each entry carries the same result code as `verifyX402Disclosure`; `valid` is true only when the ledger is valid and every requested disclosure matched.
+
 A match establishes consistency with the supplied ledger. An independent trust anchor is needed to establish its origin. Settlement and signer identity require separate evidence.
 
 ## Integration flow

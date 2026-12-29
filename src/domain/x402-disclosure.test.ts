@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createReceipt } from './receipt'
 import { createReceiptLedgerBundle } from './receipt-ledger'
 import { createX402PaymentEvidence } from './x402-evidence'
-import { verifyX402Disclosure } from './x402-disclosure'
+import { verifyX402Disclosure, verifyX402Disclosures } from './x402-disclosure'
 
 const payment = {
   amount: '25000', asset: '0x' + '1'.repeat(40), network: 'eip155:8453',
@@ -51,6 +51,53 @@ describe('local x402 document disclosures', () => {
     expect(await verifyX402Disclosure(full, other.id, 'paymentRequired', required)).toBe('not_x402')
     full.receipts[1].reason += ' modified'
     expect(await verifyX402Disclosure(full, id, 'paymentRequired', required)).toBe('invalid_ledger')
+  })
+
+  it('checks several disclosures against one ledger in a single pass', async () => {
+    const { id, bundle } = await fixture()
+    const secondResource = 'https://example.org/second'
+    const second = await createReceipt({
+      action: { kind: 'x402-payment', ...payment, resource: secondResource },
+      agentId: 'fixture', decision: 'ALLOW', previousHash: bundle.chain.tipHash,
+      reason: 'second example', status: 'approved',
+      evidence: await createX402PaymentEvidence({
+        ...payment, resource: secondResource, protocolVersion: 2, scheme: 'exact',
+        paymentRequired: required,
+        paymentPayload: payload,
+        settlement: { success: true, response: { ok: true } },
+      }),
+    })
+    const full = createReceiptLedgerBundle([...bundle.receipts, second])
+
+    const summary = await verifyX402Disclosures(full, [
+      { receiptId: id, role: 'paymentRequired', document: required },
+      { receiptId: id, role: 'paymentPayload', document: payload },
+      { receiptId: second.id, role: 'settlementResponse', document: { ok: true } },
+    ])
+    expect(summary).toMatchObject({ valid: true, matched: 3, total: 3 })
+    expect(summary.entries.every((entry) => entry.result === 'matched')).toBe(true)
+
+    const mixed = await verifyX402Disclosures(full, [
+      { receiptId: id, role: 'paymentRequired', document: required },
+      { receiptId: id, role: 'paymentPayload', document: payload.trimEnd() },
+      { receiptId: 'missing', role: 'paymentRequired', document: required },
+      { receiptId: second.id, role: 'paymentRequired', document: required },
+    ])
+    expect(mixed.valid).toBe(false)
+    expect(mixed.matched).toBe(2)
+    expect(mixed.total).toBe(4)
+    expect(mixed.entries.map((entry) => entry.result)).toEqual([
+      'matched', 'digest_mismatch', 'receipt_not_found', 'matched',
+    ])
+
+    const tampered = createReceiptLedgerBundle([...full.receipts])
+    tampered.receipts[1].reason += ' modified'
+    const invalid = await verifyX402Disclosures(tampered, [
+      { receiptId: id, role: 'paymentRequired', document: required },
+      { receiptId: second.id, role: 'paymentRequired', document: required },
+    ])
+    expect(invalid).toMatchObject({ valid: false, matched: 0, total: 2 })
+    expect(invalid.entries.every((entry) => entry.result === 'invalid_ledger')).toBe(true)
   })
 
   it('runs from local files and keeps document contents out of the command output', async () => {
