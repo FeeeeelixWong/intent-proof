@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "verify:x402": "node --experimental-strip-types scripts/verify-x402-disclosure.mjs"
   },
   "dependencies": {
     "@solana/web3.js": "^1.98.4",
