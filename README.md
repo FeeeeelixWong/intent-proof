@@ -19,6 +19,7 @@ The hosted product is a working Solana Devnet demonstration. The domain layer al
 ## What it does
 
 - Evaluates an agent's proposed SOL transfer against a local recipient allowlist, per-action budget, daily budget, and required intent note.
+- Requires a positive whole number of lamports (1 SOL = 1,000,000,000 lamports) and finite caps. Daily spending is compared in lamports so a transfer can reach, but not exceed, the cap.
 - Binds each approval to the exact recipient, amount, and intent note that was assessed; editing any of them requires another policy decision.
 - Builds and signs a real **Solana Devnet** transfer only after the local policy allows it and the operator confirms it in Phantom.
 - Adds the declared intent as an on-chain Memo instruction.

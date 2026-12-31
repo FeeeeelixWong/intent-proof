@@ -8,16 +8,56 @@ const policy: AgentPolicy = {
   requireIntentNote: true,
 }
 const network = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1'
+const draft = { amountSol: 0.025, intentNote: 'Pay devnet test invoice', network, recipient: 'Recipient111' }
 
 describe('evaluateAction', () => {
   it('allows an action that satisfies every local safeguard', () => {
-    const result = evaluateAction(
-      { amountSol: 0.025, intentNote: 'Pay devnet test invoice', network, recipient: 'Recipient111' },
-      policy,
-      0.1,
-    )
+    const result = evaluateAction(draft, policy, 0.1)
 
     expect(result.decision).toBe('ALLOW')
+  })
+
+  it.each([NaN, Infinity, 0, -0.001, 0.0000000001, 0.050000001])(
+    'rejects invalid or over-limit amounts (%s SOL)',
+    (amountSol) => {
+      expect(evaluateAction({ ...draft, amountSol }, policy, 0)).toMatchObject({
+        decision: 'BLOCK',
+        reason: 'Per-action budget',
+      })
+    },
+  )
+
+  it('allows the exact per-action cap and a decimal sum equal to the daily cap', () => {
+    const limits = { ...policy, maxAmountSol: 0.2, dailyLimitSol: 0.3 }
+    const atCap = { ...draft, amountSol: 0.2 }
+    expect(evaluateAction(atCap, limits, 0.1).decision).toBe('ALLOW')
+    expect(evaluateAction(atCap, limits, 0.100000001)).toMatchObject({
+      decision: 'BLOCK',
+      reason: 'Daily budget',
+    })
+  })
+
+  it('allows the last lamport after accumulating decimal receipt amounts', () => {
+    const limits = { ...policy, dailyLimitSol: 0.300000001 }
+    expect(evaluateAction({ ...draft, amountSol: 0.000000001 }, limits, 0.1 + 0.2).decision).toBe('ALLOW')
+  })
+
+  it.each([NaN, Infinity, -1])('rejects invalid spending totals (%s SOL)', (spent) => {
+    expect(evaluateAction(draft, policy, spent)).toMatchObject({ decision: 'BLOCK', reason: 'Daily budget' })
+  })
+
+  it.each(['maxAmountSol', 'dailyLimitSol'])('rejects an unbounded %s', (limit) => {
+    expect(evaluateAction(draft, { ...policy, [limit]: Infinity }, 0).decision).toBe('BLOCK')
+  })
+
+  it('checks the trimmed recipient and requires twelve non-padding intent characters', () => {
+    const padded = { ...draft, recipient: '  Recipient111\t', intentNote: '  123456789012\n' }
+    expect(evaluateAction(padded, policy, 0).decision).toBe('ALLOW')
+    expect(evaluateAction({ ...padded, recipient: '\tUnknown111 ' }, policy, 0).reason).toBe('Recipient allowlist')
+    expect(evaluateAction({ ...padded, intentNote: '  12345678901\t' }, policy, 0)).toMatchObject({
+      decision: 'BLOCK',
+      reason: 'Intent evidence',
+    })
   })
 
   it('blocks a recipient that was not locally approved', () => {
